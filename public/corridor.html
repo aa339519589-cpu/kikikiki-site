@@ -2724,7 +2724,7 @@ html:not(.js) #ctl {display: none}
     });
     st.textContent = '十六扇活窗 · 种子 ' + base + (cur.s === null ? '' : ' · 已固定');
     pin.href = '#s=' + base;
-    if (hint) hint.textContent = '← 移步 → 换景 · 空格键再长一廊';
+    if (hint && walkable()) hint.textContent = '滚轮或 ← → 移步换景 · 空格键再长一廊';
   }
 
   function regrow() { cur.s = null; writeState(); growAll(); }
@@ -2739,6 +2739,48 @@ html:not(.js) #ctl {display: none}
     e.preventDefault(); regrow();
   });
   document.addEventListener('keyup', function (e) { if (e.code === 'Space') e.preventDefault(); });
+
+  // 移步换景：墙横着走，滚的是 body（html 和 body 都写了 overflow-x: auto，窗口自己滚不动，scrollingElement 的 scrollLeft 一直是 0）。
+  // 手机上横着滑、触控板左右一抹，本来就能滚；鼠标的竖向滚轮和 ← → 方向键浏览器不会替人横着滚（12-27 夜里拿无头浏览器量过：
+  // 按方向键、竖向滚轮，body.scrollLeft 都纹丝不动，只有横向的滚轮事件才动）——这两样由这里代劳。
+  // 方向键一步走一扇窗的距离（窗距 500 设计单位，按墙当下的大小折成像素），翻页键（PageUp / PageDown）一页走九成屏，
+  // Home / End 走到墙的头尾，到头就停住；
+  // 连着按时从上一步的目的地接着算，不因平滑滚动还没滚到而少走；滚轮按滚轮自己的数走，不替它做动画。
+  var body = document.body, WALK = 500, walkTo = null, walkTimer = 0;
+  var vb = (wall.getAttribute('viewBox') || '0 0 8100 1100').split(/\s+/), VBW = +vb[2] || 8100;
+  function quietMotion() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function walkable() { return body.scrollWidth - body.clientWidth > 1; }
+  function stepPx() { return wall.getBoundingClientRect().width / VBW * WALK; }
+  function pagePx() { return Math.max(200, Math.round(body.clientWidth * 0.9)); }
+  function walkLimit(x) { return Math.max(0, Math.min(body.scrollWidth - body.clientWidth, Math.round(x))); }
+  function walkBy(px) {
+    var from = walkTo === null ? body.scrollLeft : walkTo;
+    walkTo = walkLimit(from + px);
+    clearTimeout(walkTimer); walkTimer = setTimeout(function () { walkTo = null; }, 900);
+    if (!quietMotion()) { try { body.scrollTo({ left: walkTo, behavior: 'smooth' }); return; } catch (err) { /* 老浏览器没有带选项的 scrollTo，下面直接跳 */ } }
+    body.scrollLeft = walkTo;
+  }
+  function walk(d) { walkBy(d * stepPx()); }
+  document.addEventListener('keydown', function (e) {
+    var k = e.key, d = k === 'ArrowRight' ? 1 : k === 'ArrowLeft' ? -1 : 0;
+    var pg = k === 'PageDown' ? 1 : k === 'PageUp' ? -1 : 0, far = k === 'End' ? 1 : k === 'Home' ? -1 : 0;
+    if (!d && !pg && !far) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var t = e.target, tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+    if (!walkable()) return;
+    e.preventDefault();
+    if (d) walk(d); else if (pg) walkBy(pg * pagePx()); else walkBy(far * 1e6);
+  });
+  window.addEventListener('wheel', function (e) {
+    if (e.ctrlKey || e.defaultPrevented || !walkable()) return;      // ctrl+滚轮是缩放，不碰
+    var m = e.deltaMode, k = m === 1 ? 16 : m === 2 ? body.clientHeight : 1;
+    var dx = e.deltaX * k, dy = e.deltaY * k;
+    if (Math.abs(dx) >= Math.abs(dy)) return;                        // 本来就是横着滚的手势，浏览器自己会滚
+    if ((dy < 0 && body.scrollLeft <= 0) || (dy > 0 && body.scrollLeft >= body.scrollWidth - body.clientWidth - 1)) return;   // 到头了
+    e.preventDefault(); walkTo = null;
+    body.scrollLeft = walkLimit(body.scrollLeft + dy);
+  }, { passive: false });
   window.addEventListener('hashchange', function () { cur.s = readState(); growAll(); });
 
   growAll();
