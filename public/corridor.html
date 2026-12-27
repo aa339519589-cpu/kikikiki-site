@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="zh">
 <head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
 <title>花窗回廊 · garden corridor · live</title>
 <style>
 html, body {margin: 0; height: 100%; background: #2a221c; font: 12px -apple-system, "PingFang SC", sans-serif; overflow-x: auto; overflow-y: hidden}
-#ctl {position: fixed; left: 14px; top: 12px; display: flex; align-items: center; gap: 4px 12px; color: #f1ebdd; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7)}
+#ctl {position: fixed; z-index:12;left: 14px; top: 55px; display: flex; align-items: center; gap: 4px 12px; color: #f1ebdd; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7)}
 #ctl button, #ctl a {font: inherit; letter-spacing: .08em; background: transparent; color: inherit; text-shadow: inherit; border: 1px solid rgba(241, 235, 221, .55); border-radius: 2px; padding: 3px 10px; cursor: pointer; text-decoration: none}
 #ctl button:hover {background: #f1ebdd; color: #2a221c; text-shadow: none}
 #ctl a {border-color: transparent; border-bottom: 1px dashed rgba(241, 235, 221, .7); padding: 3px 2px}
@@ -18,9 +19,9 @@ html:not(.js) #ctl {display: none}
 #cap a {color: inherit; pointer-events: auto}
 #hint {position: fixed; left: 14px; bottom: 10px; color: #f1ebdd; opacity: .85; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); pointer-events: none}
 </style>
-</head>
+<style>body>p:first-child>a[href="./"]{position:relative;z-index:20;display:inline-block;background:#f3eee2;color:#322326!important;font:bold 14px Georgia,serif;padding:7px 12px;border:1px solid #322326}</style></head>
 <body>
-<p style="margin:0;padding:10px 14px;font:14px/1.6 system-ui,sans-serif"><a href="./" style="color:#5b6bbf;text-decoration:none">← 回到小屋 · Back to Kiki's place</a></p>
+<p style="margin:0;padding:10px 14px;font:14px/1.6 system-ui,sans-serif"><a href="./" style="color:#5b6bbf;text-decoration:none">← Kiki 私人博物馆</a></p>
 
 <div id="wrap">
 <svg id="wall" viewBox="0 0 8100 1100" xmlns="http://www.w3.org/2000/svg" data-grow="./grow.html">

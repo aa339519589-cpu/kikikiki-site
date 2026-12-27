@@ -135,7 +135,10 @@ function createAppServer(options = {}) {
     if (resolved.status === 200) {
       const ext = path.extname(resolved.filePath).toLowerCase();
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      const content = fs.readFileSync(resolved.filePath);
+      let content = fs.readFileSync(resolved.filePath);
+      if (resolved.filePath === path.join(publicDir,'index.html')) {
+        content = require('./gallery')(publicDir,content.toString(),url)
+      }
       res.writeHead(200, {
         'Content-Type': contentType,
         'Cache-Control': ext === '.html' || ext === '.htm' ? 'no-cache' : 'public, max-age=300',
