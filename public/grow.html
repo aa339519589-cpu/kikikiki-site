@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花窗生长机 · 活窗</title>
+<style>
+  :root { --wall:#eee9dc; --brick:#5b616b; --brick-d:#3b3f46; --line:#e8dcc0; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; min-height:100%; }
+  body {
+    background:var(--wall); color:var(--brick-d);
+    font-family:"STKaiti","Kaiti SC","Kaiti TC","PingFang SC","Songti SC",serif;
+    display:flex; flex-direction:column; align-items:center;
+    padding:22px 16px 40px;
+  }
+  h1 { font-size:22px; font-weight:400; letter-spacing:8px; margin:0 0 6px 8px; }
+  .sub { font-size:13px; letter-spacing:2px; opacity:.65; margin-bottom:16px; text-align:center; }
+  #win { width:min(78vmin,560px); height:min(78vmin,560px); display:block; }
+  .plaque {
+    margin-top:14px; background:var(--brick-d); color:var(--line);
+    padding:7px 22px; font-size:15px; letter-spacing:4px;
+    border:1px solid var(--line); outline:1px solid var(--brick-d);
+  }
+  .meta { margin-top:9px; font-size:12px; letter-spacing:2px; opacity:.6; }
+  .bar { margin-top:20px; display:flex; flex-wrap:wrap; gap:8px 28px; justify-content:center; font-size:15px; }
+  .grp { display:flex; align-items:center; gap:2px; }
+  .grp b { font-weight:400; opacity:.55; margin-right:8px; letter-spacing:3px; }
+  button, .pin {
+    font:inherit; letter-spacing:2px; background:transparent; color:inherit;
+    border:1px solid transparent; padding:3px 10px; cursor:pointer; border-radius:2px; text-decoration:none;
+  }
+  button:hover, .pin:hover { border-color:var(--brick); }
+  button.on { background:var(--brick); color:var(--line); }
+  #regrow { border-color:var(--brick); }
+  #regrow:hover { background:var(--brick); color:var(--line); }
+  .pin { border-bottom:1px dashed var(--brick); }
+  .hint { margin-top:12px; font-size:12px; letter-spacing:2px; opacity:.5; }
+  /* 页顶那行去路：小屋预览里是「↩ 花窗回廊」，小屋站点里换成和别的页一样的「← 回到小屋」（由 build_grow_page.js 填） */
+  .topnav { margin:0 0 6px; font:14px/1.6 system-ui,sans-serif; }
+  .topnav a { color:#5b6bbf; text-decoration:none; }
+  .topnav a + a { margin-left:14px; }
+</style>
+</head>
+<body>
+<p class="topnav"><a href="./">← 回到小屋 · Back to Kiki's place</a><a href="./corridor.html">花窗回廊</a></p>
+<h1>花窗生长机</h1>
+<div class="sub">一扇漏窗，洞里现长花叶藤 · 撒点、分地盘、长藤、开花，各随种子</div>
+<svg id="win" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="漏窗里长出的花纹"></svg>
+<div class="plaque" id="plaque"></div>
+<div class="meta" id="meta"></div>
+<div class="bar">
+  <div class="grp" id="shapeGrp"><b>洞形</b></div>
+  <div class="grp" id="palGrp"><b>设色</b></div>
+  <div class="grp"><button id="regrow" title="快捷键：空格">再长一窗</button><a class="pin" id="pin" href="#">固定此窗</a></div>
+</div>
+<div class="hint" id="hint"></div>
+
+<script>
+/* grow.js — 往任意「圆并集」洞形里长一窗花。
+   思路来自 Lingdong Huang（MIT Media Lab）的 non-overlapping floral patterns，
+   骨架部分沿用我 12-27 写的 floral.py（方砖版），改动只在「裁剪」这一步：
+   洞形先切成互不重叠的凸块（每块 = 离某个圆心最近的区域 ∩ 那个圆），
+   每个细胞逐块求交，几块拼起来就是严格贴着洞形边的细胞——海棠的腰不会再被凸包填平。
+   既能在 node 里跑出 SVG（测试用），也能放进网页里现长（window.FloralGrow）。 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FloralGrow = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  let LW = 1;                              // 线宽倍数，grow() 开头按 opt.lw 设定（画图的辅助函数都乘上它）
+
+  // ---------- 随机 ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function makeRng(seed) {
+    const r = mulberry32(seed >>> 0);
+    return {
+      uniform(a, b) { return a + (b - a) * r(); },
+      choice(arr) { return arr[Math.floor(r() * arr.length)]; },
+      shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; },
+    };
+  }
+
+  // ---------- 几何 ----------
+  const BIG = 1e5;
+  function signedArea(poly) {
+    let a = 0;
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    return a / 2;
+  }
+  function centroid(poly) {
+    let A = 0, cx = 0, cy = 0; const n = poly.length;
+    for (let i = 0; i < n; i++) {
+      const p = poly[i], q = poly[(i + 1) % n], cr = p[0] * q[1] - q[0] * p[1];
+      A += cr; cx += (p[0] + q[0]) * cr; cy += (p[1] + q[1]) * cr;
+    }
+    if (Math.abs(A) < 1e-9) return [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n];
+    return [cx / (3 * A), cy / (3 * A)];
+  }
+  function bboxOf(polys) {
+    let x0 = BIG, y0 = BIG, x1 = -BIG, y1 = -BIG;
+    for (const poly of polys) for (const p of poly) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    return [x0, y0, x1, y1];
+  }
+  // 保留 A*x+B*y+C <= 0 的一侧
+  function clipHP(poly, A, B, C) {
+    const out = []; const n = poly.length;
+    for (let i = 0; i < n; i++) {
+      const p = poly[i], q = poly[(i + 1) % n];
+      const fp = A * p[0] + B * p[1] + C, fq = A * q[0] + B * q[1] + C;
+      const pin = fp <= 1e-7, qin = fq <= 1e-7;
+      if (pin) out.push(p);
+      if (pin !== qin) { const t = fp / (fp - fq); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+    }
+    return out;
+  }
+  // 离 a 比离 b 近的一侧：2(b-a)·p <= |b|²-|a|²
+  function bisHP(a, b) { return [2 * (b[0] - a[0]), 2 * (b[1] - a[1]), a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]]; }
+  // 幂图（radical axis）：到两圆的「幂」|p-c|²-r² 相等的分界线，仍是直线。
+  // 分块用它而不用圆心等距线：点 p 在圆 i 里、却离圆 j 的圆心更近时，若 p 不在圆 j 里，
+  // 「圆心等距」分法会把 p 漏掉（葫芦 46/40/86 这种不等半径的并集中间会出现一条缝）。
+  // 幂图不会：p 在某圆里则那圆的幂 ≤ 0，不在的圆幂 > 0，所以幂最小的圆一定装着 p。
+  function radHP(a, ra, b, rb) {
+    return [2 * (b[0] - a[0]), 2 * (b[1] - a[1]), a[0] * a[0] + a[1] * a[1] - ra * ra - b[0] * b[0] - b[1] * b[1] + rb * rb];
+  }
+  function ccw(poly) { return signedArea(poly) < 0 ? poly.slice().reverse() : poly; }
+  // 凸多边形 subject 裁到凸多边形 clip（clip 逆时针，内侧 = 左侧）
+  function clipConvex(subject, clip) {
+    let out = subject;
+    for (let i = 0; i < clip.length && out.length; i++) {
+      const a = clip[i], b = clip[(i + 1) % clip.length];
+      const ex = b[0] - a[0], ey = b[1] - a[1];
+      const inp = out; out = [];
+      for (let k = 0; k < inp.length; k++) {
+        const p = inp[k], q = inp[(k + 1) % inp.length];
+        const fp = ex * (p[1] - a[1]) - ey * (p[0] - a[0]), fq = ex * (q[1] - a[1]) - ey * (q[0] - a[0]);
+        const pin = fp >= -1e-9, qin = fq >= -1e-9;
+        if (pin) out.push(p);
+        if (pin !== qin) { const t = fp / (fp - fq); out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+      }
+    }
+    return out;
+  }
+  function circlePoly(c, r, seg) {
+    const poly = [];
+    for (let i = 0; i < seg; i++) { const a = 2 * Math.PI * i / seg; poly.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
+    return poly;
+  }
+  function unit(a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9; return [dx / L, dy / L]; }
+  function ekey(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+  function segDist(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    const t = L2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+    const qx = a[0] + t * dx, qy = a[1] + t * dy;
+    return [Math.hypot(p[0] - qx, p[1] - qy), [qx, qy]];
+  }
+  function rayDist(c, th, pieces) {
+    const dx = Math.cos(th), dy = Math.sin(th); let best = null;
+    for (const poly of pieces) {
+      const n = poly.length;
+      for (let i = 0; i < n; i++) {
+        const a = poly[i], b = poly[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1];
+        const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
+        const wx = a[0] - c[0], wy = a[1] - c[1];
+        const t = (wx * ey - wy * ex) / den, s = (wx * dy - wy * dx) / den;
+        if (t > 1e-9 && s >= -1e-9 && s <= 1 + 1e-9 && (best === null || t < best)) best = t;
+      }
+    }
+    return best;
+  }
+  // 从洞里的点 c 朝单位方向 (dx,dy) 走到洞边多远：每个圆在射线上是一段区间，把从 c 出发连得上的区间并起来，取最远端
+  function rayHole(c, dx, dy, shape) {
+    const iv = [];
+    for (const o of shape.circles) {
+      const fx = c[0] - o.c[0], fy = c[1] - o.c[1], b = fx * dx + fy * dy, q = fx * fx + fy * fy - o.r * o.r, disc = b * b - q;
+      if (disc < 0) continue;
+      const s = Math.sqrt(disc); iv.push([-b - s, -b + s]);
+    }
+    iv.sort((p, q) => p[0] - q[0]);
+    let reach = 0, open = false;
+    for (const it of iv) { if (it[0] <= 1e-9 && it[1] >= -1e-9) { open = true; if (it[1] > reach) reach = it[1]; } else if (open && it[0] <= reach + 1e-9 && it[1] > reach) reach = it[1]; }
+    return reach;
+  }
+  function catmull(P, steps) {
+    steps = steps || 10;
+    if (P.length < 3) return P.slice();
+    const Q = [P[0]].concat(P, [P[P.length - 1]]), out = [];
+    for (let i = 1; i < Q.length - 2; i++) {
+      const p0 = Q[i - 1], p1 = Q[i], p2 = Q[i + 1], p3 = Q[i + 2];
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps, t2 = t * t, t3 = t2 * t;
+        out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+                  0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);
+      }
+    }
+    out.push(P[P.length - 1]);
+    return out;
+  }
+  // 让藤别像尺子画出来的直线：每段中间拱出去一点，拱多少按段长算，方向偶尔换一换就成了 S 形
+  function bowPath(pts, amt, rng) {
+    if (!amt || pts.length < 2) return pts;
+    const out = [pts[0]]; let sgn = rng.uniform(0, 1) < 0.5 ? -1 : 1;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+      if (rng.uniform(0, 1) < 0.35) sgn = -sgn;
+      const k = amt * L * rng.uniform(0.5, 1) * sgn;
+      out.push([(a[0] + b[0]) / 2 - dy / L * k, (a[1] + b[1]) / 2 + dx / L * k], b);
+    }
+    return out;
+  }
+  // 折线（或曲线采样点）整条都待在洞里？m>0 还要离洞边至少 m；m<0 容许鼓出去一点（浮点误差用）
+  function polyInside(pts, shape, m) { for (const p of pts) if (!shape.inHole(p[0], p[1], m)) return false; return true; }
+  function segInside(a, b, shape, m, k) {
+    k = k || 5;
+    for (let i = 1; i <= k; i++) { const t = i / (k + 1); if (!shape.inHole(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, m)) return false; }
+    return true;
+  }
+  // 二分找最大的 t∈[0,1] 让 cond(t) 为真（假定 cond 在 0 附近为真、越大越容易假）
+  function bisectMax(cond) {
+    if (!cond(0)) return -1;
+    let lo = 0, hi = 1; if (cond(1)) return 1;
+    for (let i = 0; i < 12; i++) { const t = (lo + hi) / 2; if (cond(t)) lo = t; else hi = t; }
+    return lo;
+  }
+  const f1 = x => (Math.round(x * 10) / 10).toString();
+  const P = p => f1(p[0]) + ',' + f1(p[1]);
+
+  // ---------- 洞形：圆并集 → 互不重叠的凸块 ----------
+  function makeShape(circles, seg) {
+    seg = seg || 96;
+    const cs = circles.map(c => ({ c: [c[0], c[1]], r: c[2] }));
+    let x0 = BIG, y0 = BIG, x1 = -BIG, y1 = -BIG;
+    for (const o of cs) { x0 = Math.min(x0, o.c[0] - o.r); y0 = Math.min(y0, o.c[1] - o.r); x1 = Math.max(x1, o.c[0] + o.r); y1 = Math.max(y1, o.c[1] + o.r); }
+    const pieces = [];
+    for (let k = 0; k < cs.length; k++) {
+      let poly = [[x0 - 1, y0 - 1], [x1 + 1, y0 - 1], [x1 + 1, y1 + 1], [x0 - 1, y1 + 1]];
+      for (let j = 0; j < cs.length && poly.length >= 3; j++) if (j !== k) { const h = radHP(cs[k].c, cs[k].r, cs[j].c, cs[j].r); poly = clipHP(poly, h[0], h[1], h[2]); }
+      if (poly.length < 3) continue;
+      poly = clipConvex(poly, circlePoly(cs[k].c, cs[k].r, seg));
+      if (poly.length >= 3 && Math.abs(signedArea(poly)) > 0.5) pieces.push(poly);
+    }
+    const shape = {
+      circles: cs, pieces, bbox: [x0, y0, x1, y1],
+      // margin>0：离洞边至少 margin 才算在里面
+      inHole(x, y, margin) {
+        const m = margin || 0;
+        for (const o of cs) { const d = Math.hypot(x - o.c[0], y - o.c[1]); if (d <= o.r - m) return true; }
+        return false;
+      },
+      // 真正贴在洞形外沿上的点（在某圆上，且不在别的圆内部）
+      onBoundary(p, eps) {
+        for (const o of cs) {
+          if (Math.abs(Math.hypot(p[0] - o.c[0], p[1] - o.c[1]) - o.r) > eps) continue;
+          let inside = false;
+          for (const q of cs) if (q !== o && Math.hypot(p[0] - q.c[0], p[1] - q.c[1]) < q.r - eps) { inside = true; break; }
+          if (!inside) return true;
+        }
+        return false;
+      },
+      // 落在我的切块线（幂图分界线）上，且在两圆内部深处（所以它不是真正的洞边）
+      onCut(p, eps) {
+        for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+          const a = cs[i], b = cs[j];
+          const da = Math.hypot(p[0] - a.c[0], p[1] - a.c[1]), db = Math.hypot(p[0] - b.c[0], p[1] - b.c[1]);
+          if (!(da < a.r - eps && db < b.r - eps)) continue;
+          const h = radHP(a.c, a.r, b.c, b.r), L = Math.hypot(h[0], h[1]);
+          if (L > 0 && Math.abs(h[0] * p[0] + h[1] * p[1] + h[2]) / L < eps) return true;
+        }
+        return false;
+      },
+    };
+    return shape;
+  }
+  function scaleShape(shape, K) { return makeShape(shape.circles.map(o => [o.c[0] * K, o.c[1] * K, o.r * K])); }
+
+  // ---------- 撒点 ----------
+  function sampleSites(shape, n, rng, heavyEvery, heavyScale) {
+    heavyEvery = heavyEvery || 7; heavyScale = heavyScale || 0.6;
+    const [x0, y0, x1, y1] = shape.bbox, pts = [], heavy = [];
+    let tries = 0;
+    while (pts.length < n && tries < 60 * n) {
+      tries++;
+      let best = null, bd = -1;
+      for (let k = 0; k < 12; k++) {
+        const c = [rng.uniform(x0, x1), rng.uniform(y0, y1)];
+        if (!shape.inHole(c[0], c[1], 1)) continue;
+        let d = 1e18;
+        for (let i = 0; i < pts.length; i++) {
+          const q = pts[i]; let dd = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2;
+          if (heavy[i]) dd *= heavyScale * heavyScale;
+          if (dd < d) d = dd;
+        }
+        if (d > bd) { bd = d; best = c; }
+      }
+      if (!best) continue;
+      pts.push(best); heavy.push(pts.length % heavyEvery === 3);
+    }
+    return { pts, heavy };
+  }
+
+  // ---------- Voronoi（半平面交） ----------
+  function voronoiCell(i, pts, box) {
+    let poly = box.slice(); const a = pts[i];
+    const order = [];
+    for (let j = 0; j < pts.length; j++) if (j !== i) order.push([((pts[j][0] - a[0]) ** 2 + (pts[j][1] - a[1]) ** 2), j]);
+    order.sort((u, v) => u[0] - v[0]);
+    for (const [, j] of order) {
+      let R = 0; for (const p of poly) R = Math.max(R, (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2);
+      if (order && (pts[j][0] - a[0]) ** 2 + (pts[j][1] - a[1]) ** 2 >= 4 * R) break;
+      const h = bisHP(a, pts[j]); poly = clipHP(poly, h[0], h[1], h[2]);
+      if (poly.length < 3) return poly;
+    }
+    return poly;
+  }
+
+  // ---------- 细胞：裁到洞形，拼成边界环 ----------
+  function Vid() { this.map = new Map(); this.xy = []; }
+  Vid.prototype.id = function (p) {
+    const key = Math.round(p[0] * 1e4) + '|' + Math.round(p[1] * 1e4);
+    let id = this.map.get(key);
+    if (id === undefined) { id = this.xy.length; this.map.set(key, id); this.xy.push([key.split('|')[0] / 1e4, key.split('|')[1] / 1e4]); }
+    return id;
+  };
+  function buildCell(cellPoly, shape, vid) {
+    const pieces = [];
+    for (const Q of shape.pieces) {
+      const q = clipConvex(cellPoly, Q);
+      if (q.length >= 3 && Math.abs(signedArea(q)) > 0.5) pieces.push(q);
+    }
+    if (!pieces.length) return { pieces, loops: [] };
+    const count = new Map();
+    for (const q of pieces) {
+      const ids = q.map(p => vid.id(p));
+      for (let i = 0; i < ids.length; i++) {
+        const a = ids[i], b = ids[(i + 1) % ids.length]; if (a === b) continue;
+        const key = ekey(a, b); let e = count.get(key);
+        if (!e) { e = { a: Math.min(a, b), b: Math.max(a, b), n: 0 }; count.set(key, e); }
+        e.n++;
+      }
+    }
+    const adj = new Map();
+    const addAdj = (u, v) => { let l = adj.get(u); if (!l) { l = []; adj.set(u, l); } l.push(v); };
+    for (const e of count.values()) if (e.n === 1) { addAdj(e.a, e.b); addAdj(e.b, e.a); }
+    const loops = [], visited = new Set();
+    for (const [key, e] of count) {
+      if (e.n !== 1 || visited.has(key)) continue;
+      visited.add(key);
+      const loop = [e.a, e.b];
+      let prev = e.a, cur = e.b, guard = 0;
+      while (cur !== loop[0] && guard++ < 5000) {
+        const nbrs = (adj.get(cur) || []).filter(w => !visited.has(ekey(cur, w)));
+        if (!nbrs.length) break;
+        let nextw = nbrs[0];
+        if (nbrs.length > 1) {   // 环线在这里交汇：挑最靠右的一条，贴着块边走
+          const din = unit(vid.xy[prev], vid.xy[cur]); let bestA = Infinity;
+          for (const w of nbrs) {
+            const d = unit(vid.xy[cur], vid.xy[w]);
+            const ang = Math.atan2(din[0] * d[1] - din[1] * d[0], din[0] * d[0] + din[1] * d[1]);
+            if (ang < bestA) { bestA = ang; nextw = w; }
+          }
+        }
+        visited.add(ekey(cur, nextw)); loop.push(nextw); prev = cur; cur = nextw;
+      }
+      if (cur === loop[0]) loop.pop(); else continue;   // 没绕回起点：不是闭合环，丢掉
+      if (loop.length >= 3) loops.push(loop);
+    }
+    return { pieces, loops };
+  }
+  // 去掉落在我切块线上的假角点（它们只是 Voronoi 边中间的一个点）
+  function cleanLoops(loops, vid, shape, eps) {
+    const out = [];
+    for (const loop of loops) {
+      const keep = [];
+      for (let i = 0; i < loop.length; i++) {
+        const v = loop[i], p = vid.xy[v];
+        if (shape.onBoundary(p, eps.b) || !shape.onCut(p, eps.c)) keep.push(v);
+      }
+      if (keep.length >= 3 && new Set(keep).size === keep.length) out.push(keep);
+      else if (keep.length >= 3) {
+        // 去重后还剩重复点（环线交汇处）：按首次出现截成简单环
+        const seen = new Map(), l2 = [];
+        for (const v of keep) { if (seen.has(v)) { l2.length = seen.get(v); seen.delete(v); } else { seen.set(v, l2.length); l2.push(v); } }
+        if (l2.length >= 3) out.push(l2);
+      }
+    }
+    return out;
+  }
+
+  // ---------- 角点松弛：角点当新站点再算一次 Voronoi，往各自质心挪 ----------
+  function relaxCorners(vid, fixed, loopsByCell, shape, heavySites, opt) {
+    const rounds = opt.rounds, alpha = opt.alpha, K = opt.K;
+    let pos = vid.xy.map(p => [p[0], p[1]]);
+    const pad = 0.5 * (shape.bbox[2] - shape.bbox[0]);
+    const box = [[shape.bbox[0] - pad, shape.bbox[1] - pad], [shape.bbox[2] + pad, shape.bbox[1] - pad], [shape.bbox[2] + pad, shape.bbox[3] + pad], [shape.bbox[0] - pad, shape.bbox[3] + pad]];
+    for (let r = 0; r < rounds; r++) {
+      const cand = pos.map(p => p.slice());
+      for (let i = 0; i < pos.length; i++) {
+        if (fixed[i]) continue;
+        const poly = voronoiCell(i, pos, box);
+        if (poly.length < 3) continue;
+        const c = centroid(poly);
+        let x = pos[i][0] + alpha * (c[0] - pos[i][0]), y = pos[i][1] + alpha * (c[1] - pos[i][1]);
+        for (const h of heavySites) {   // 大花格子：把角点往外推一点，别让松弛抹平大小差
+          const dx = x - h[0], dy = y - h[1], d = Math.hypot(dx, dy);
+          if (1e-6 < d && d < 42 * K) { const f = 3 * K * (1 - d / (42 * K)); x += f * dx / d; y += f * dy / d; }
+        }
+        if (!shape.inHole(x, y, 2 * K)) {
+          x = pos[i][0] + 0.5 * (x - pos[i][0]); y = pos[i][1] + 0.5 * (y - pos[i][1]);
+          if (!shape.inHole(x, y, 2 * K)) { x = pos[i][0]; y = pos[i][1]; }
+        }
+        cand[i] = [x, y];
+      }
+      // 翻面检查：哪个环的面积缩得太厉害或翻了，就把这个环上能动的角点退回去
+      const revert = new Set();
+      for (const loops of loopsByCell) for (const loop of loops) {
+        const oldA = Math.abs(signedArea(loop.map(v => pos[v]))), newA = signedArea(loop.map(v => cand[v]));
+        if (Math.abs(newA) < 0.25 * oldA || Math.sign(newA) !== Math.sign(signedArea(loop.map(v => pos[v])))) for (const v of loop) if (!fixed[v]) revert.add(v);
+      }
+      for (const v of revert) cand[v] = pos[v].slice();
+      pos = cand;
+    }
+    for (let i = 0; i < pos.length; i++) vid.xy[i] = pos[i];
+  }
+
+  // ---------- 长藤 ----------
+  function forest(pts, edges, rng, vtip, mode, maxturn, bias, nstart, starts) {
+    maxturn = maxturn || 150 * Math.PI / 180; bias = bias === undefined ? 0.6 : bias; nstart = nstart || 3; mode = mode || 'smooth';
+    const adj = new Map();
+    for (const [u, v] of edges) { if (!adj.has(u)) adj.set(u, []); if (!adj.has(v)) adj.set(v, []); adj.get(u).push(v); adj.get(v).push(u); }
+    const used = new Set(), bloomed = new Set();
+    const hasFree = n => (adj.get(n) || []).some(m => !used.has(ekey(n, m)));
+    function walk(start, prevDir) {
+      const path = [start]; let cur = start, d = prevDir;
+      for (let guard = 0; guard < 100000; guard++) {
+        const cand = (adj.get(cur) || []).filter(m => !used.has(ekey(cur, m)));
+        let best = null, bcost = Infinity;
+        for (const m of cand) {
+          const dm = unit(pts[cur], pts[m]); let cost;
+          if (!d) cost = rng.uniform(0, 1);
+          else {
+            const ang = Math.acos(Math.max(-1, Math.min(1, d[0] * dm[0] + d[1] * dm[1])));
+            if (ang > maxturn) { diag.maxturn++; continue; }
+            if (mode === 'maze') cost = rng.uniform(0, 1);
+            else { const cross = d[0] * dm[1] - d[1] * dm[0]; cost = ang - (bias ? bias * (cross > 0 ? 1 : -1) : 0); }
+          }
+          if (vtip.has(m) && !bloomed.has(m)) cost -= 0.8;
+          if (cost < bcost) { bcost = cost; best = m; }
+        }
+        if (best === null) { diag.stuck++; break; }
+        used.add(ekey(cur, best)); path.push(best); d = unit(pts[cur], pts[best]); cur = best;
+        if (vtip.has(cur) && !bloomed.has(cur) && path.length > 2) { bloomed.add(cur); diag.bloom++; break; }
+      }
+      return path;
+    }
+    const diag = { stuck: 0, bloom: 0, maxturn: 0 };
+    for (let u = 0; u < pts.length; u++) for (const m of (adj.get(u) || [])) if (u < m) diag.edges = (diag.edges || 0) + 1;
+    const paths = [];
+    let free = []; for (let n = 0; n < pts.length; n++) if (hasFree(n)) free.push(n);
+    // 起根：给了 starts（比如贴洞沿的角点）就从那儿起，藤像从窗沿爬进来；没给就随便挑几个空角点
+    let first;
+    if (starts) { const fs = new Set(free); first = rng.shuffle(starts.filter(n => fs.has(n))); }
+    if (!first || !first.length) first = rng.shuffle(free).slice(0, Math.min(nstart, free.length));
+    for (const s of first) { const p = walk(s); if (p.length > 1) paths.push(p); }
+    for (let guard = 0; guard < 100000; guard++) {
+      let pool = []; for (const p of paths) for (const n of p) if (hasFree(n)) pool.push(n);
+      if (!pool.length) { pool = []; for (let n = 0; n < pts.length; n++) if (hasFree(n)) pool.push(n); }
+      if (!pool.length) break;
+      const n = rng.choice(pool);
+      const usedDirs = (adj.get(n) || []).filter(m => used.has(ekey(n, m))).map(m => unit(pts[n], pts[m]));
+      let p = walk(n, usedDirs[0] || null);
+      if (p.length <= 1 && usedDirs.length) p = walk(n, null);
+      if (p.length > 1) paths.push(p); else break;
+    }
+   diag.len = paths.map(p => p.length);
+    forest.diag = diag;
+    return paths;
+  }
+
+  // ---------- 画 ----------
+  const BASE = { bg: '#f4efe2', cellFill: '#eee7d6', cellLine: '#d9d0b8', dark: '#3d5a3a', pS: '#b3543c', y: '#e8c547', yd: '#c9a23b', peach: '#e9b7ab', peachS: '#c98f82', ochre: '#d9a66b', ochreS: '#b3834c',
+    g: ['#7fa66a', '#6f9a5f', '#8bb07a', '#6a9462'], p: ['#dd8a7a', '#e39a8a', '#d5796c', '#e8a898'] };
+  const PALETTES = {
+    qinghua: { '#f4efe2': '#f7f9fc', '#eee7d6': '#edf1f8', '#d9d0b8': '#c5d1e3', '#7fa66a': '#3f6fc2', '#6f9a5f': '#2d5aa8', '#8bb07a': '#4f80cf', '#6a9462': '#3564b5', '#dd8a7a': '#e3ecf9', '#e39a8a': '#d3e0f5', '#d5796c': '#c6d6f2', '#e8a898': '#dde8f8', '#3d5a3a': '#1e3a7a', '#b3543c': '#1e3a7a', '#e8c547': '#2d5aa8', '#c9a23b': '#1e3a7a', '#e9b7ab': '#9fb8e8', '#c98f82': '#4f7fc9', '#d9a66b': '#2d5aa8', '#b3834c': '#1e3a7a' },
+    night: { '#f4efe2': '#1c1e2e', '#eee7d6': '#262a40', '#d9d0b8': '#3a3f5c', '#7fa66a': '#5c8a6e', '#6f9a5f': '#4a7a5f', '#8bb07a': '#6c9a7e', '#6a9462': '#3f6b55', '#dd8a7a': '#e6c1d8', '#e39a8a': '#d8a7c6', '#d5796c': '#f1d4e6', '#e8a898': '#c894b5', '#3d5a3a': '#8fb89a', '#b3543c': '#a8748f', '#e8c547': '#f3dd8c', '#c9a23b': '#d9b865', '#e9b7ab': '#c89ab8', '#c98f82': '#a8748f', '#d9a66b': '#e0b46a', '#b3834c': '#a8744c' },
+    autumn: { '#f4efe2': '#f6eedb', '#eee7d6': '#f0e4c8', '#d9d0b8': '#dcc9a0', '#7fa66a': '#a8651f', '#6f9a5f': '#8c5418', '#8bb07a': '#c07a2c', '#6a9462': '#7a4a14', '#dd8a7a': '#c9503c', '#e39a8a': '#b33b2b', '#d5796c': '#e07257', '#e8a898': '#a3301f', '#3d5a3a': '#6e4520', '#b3543c': '#6e4520', '#e8c547': '#e8c547', '#c9a23b': '#b08a2a', '#e9b7ab': '#d9a35f', '#c98f82': '#b0732f', '#d9a66b': '#8f5a2a', '#b3834c': '#6e4520' },
+  };
+  function palette(name) {
+    const m = PALETTES[name]; if (!m) return JSON.parse(JSON.stringify(BASE));
+    const out = {}; for (const k in BASE) out[k] = Array.isArray(BASE[k]) ? BASE[k].map(h => m[h] || h) : (m[BASE[k]] || BASE[k]);
+    return out;
+  }
+
+  // ---------- 主流程 ----------
+  // spec: { circles:[[cx,cy,r],...], seg? }   opt: { seed, n?, K?, palette?, bare?, rounds?, mode? }
+  function grow(spec, opt) {
+    opt = opt || {};
+    const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const K = opt.K || 2.3;
+    LW = opt.lw === undefined ? 1 : opt.lw;   // 线宽倍数（回廊里窗小，线按比例会太细，用它加粗）
+    const rng = makeRng(opt.seed === undefined ? 1 : opt.seed);
+    const pal = palette(opt.palette);
+    const shape = scaleShape(makeShape(spec.circles, spec.seg), K);
+    const n = opt.n || 200;
+    const { pts: sites, heavy } = sampleSites(shape, n, rng, opt.heavyEvery, opt.heavyScale);
+    const pad = 0.5 * (shape.bbox[2] - shape.bbox[0]);
+    const box = [[shape.bbox[0] - pad, shape.bbox[1] - pad], [shape.bbox[2] + pad, shape.bbox[1] - pad], [shape.bbox[2] + pad, shape.bbox[3] + pad], [shape.bbox[0] - pad, shape.bbox[3] + pad]];
+    const vid = new Vid(), cells = [];
+    for (let i = 0; i < sites.length; i++) {
+      const cp = voronoiCell(i, sites, box);
+      if (cp.length < 3) { cells.push(null); continue; }
+      const c = buildCell(cp, shape, vid);
+      c.loops = cleanLoops(c.loops, vid, shape, { b: 0.35 * K, c: 0.08 * K });
+      c.site = sites[i]; c.heavy = heavy[i]; c.area = c.pieces.reduce((s, q) => s + Math.abs(signedArea(q)), 0);
+      if (!c.loops.length || c.area < 1) { cells.push(null); continue; }
+      cells.push(c);
+    }
+    const N = vid.xy.length, fixed = new Array(N), onB = new Array(N);
+    for (let v = 0; v < N; v++) { onB[v] = shape.onBoundary(vid.xy[v], 0.35 * K); fixed[v] = onB[v]; }
+    const loopsByCell = cells.filter(Boolean).map(c => c.loops);
+    const heavySites = sites.filter((_, i) => heavy[i]);
+    const pos0 = vid.xy.map(p => p.slice());
+    relaxCorners(vid, fixed, loopsByCell, shape, heavySites, { rounds: opt.rounds === undefined ? 4 : opt.rounds, alpha: 0.5, K });
+    // 松弛把角点挪动后，角点间的直线边可能在凹腰处穿出洞外：逐条抽查（每条取 5 个点），穿了的把两端角点退回原位，再查一遍
+    for (let pass = 0; pass < 6; pass++) {
+      let bad = 0;
+      for (const loops of loopsByCell) for (const loop of loops) for (let i = 0; i < loop.length; i++) {
+        const a = loop[i], b = loop[(i + 1) % loop.length];
+        if (segInside(vid.xy[a], vid.xy[b], shape, 0, 5)) continue;
+        bad++;
+        if (!fixed[a]) vid.xy[a] = pos0[a].slice();
+        if (!fixed[b]) vid.xy[b] = pos0[b].slice();
+      }
+      if (!bad) break;
+    }
+    // 格子按新角点重新裁回洞形凸块：花心、花的大小、叶子的尺寸都以松弛后的格子为准
+    for (const c of cells) {
+      if (!c) continue;
+      const np = [];
+      for (const loop of c.loops) for (const Q of shape.pieces) { const q = clipConvex(loop.map(v => vid.xy[v]), Q); if (q.length >= 3 && Math.abs(signedArea(q)) > 0.5) np.push(q); }
+      if (np.length) c.pieces = np;
+    }
+    // 角点图：格子之间的边（贴洞边的弦不算）
+    const edgeSet = new Set();
+    for (const c of cells) { if (!c) continue; for (const loop of c.loops) for (let i = 0; i < loop.length; i++) { const a = loop[i], b = loop[(i + 1) % loop.length]; if (onB[a] && onB[b]) continue; edgeSet.add(ekey(a, b)); } }
+    const edges = [...edgeSet].map(k => k.split('_').map(Number));
+    const vtip = new Set(); for (const c of cells) if (c && c.heavy) for (const loop of c.loops) for (const v of loop) if (!onB[v]) vtip.add(v);
+    // 藤的根：默认贴着洞沿起（像从墙上爬进窗里来的），按绕洞心的极角排好、等间隔取几个；opt.roots = 'scatter' 则在格子中间随便起
+    const nstart = opt.nstart === undefined ? 4 : opt.nstart;
+    let starts = null;
+    if (opt.roots !== 'scatter') {
+      const rim = []; for (let v = 0; v < N; v++) if (onB[v]) rim.push(v);
+      if (rim.length) {
+        const cx = (shape.bbox[0] + shape.bbox[2]) / 2, cy = (shape.bbox[1] + shape.bbox[3]) / 2;
+        rim.sort((a, b) => Math.atan2(vid.xy[a][1] - cy, vid.xy[a][0] - cx) - Math.atan2(vid.xy[b][1] - cy, vid.xy[b][0] - cx));
+        const off = Math.floor(rng.uniform(0, rim.length));
+        starts = [];
+        for (let i = 0; i < nstart; i++) starts.push(rim[(off + Math.floor(i * rim.length / nstart)) % rim.length]);
+      }
+    }
+    const paths = forest(vid.xy, edges, rng, vtip, opt.mode, undefined, undefined, nstart, starts), fd = forest.diag;
+    // 长的次序：给每个角点记一个「长到它的时刻」——顺着藤从根往尖一跳一跳数出来的跳数。
+    // 藤按它根上的时刻起笔，叶子等藤爬到那条边才冒，花在藤尖到了才开，整窗就像从窗沿往里一圈圈爬满。
+    // （藤的根要是落在一截没被前头的藤经过的地方，就拿「离窗沿最近要几跳」顶上，免得凭空从当中冒出来。）
+    const gt = new Array(N).fill(-1), dep = new Array(N).fill(-1), adjB = new Map();
+    for (const [u, v] of edges) { if (!adjB.has(u)) adjB.set(u, []); if (!adjB.has(v)) adjB.set(v, []); adjB.get(u).push(v); adjB.get(v).push(u); }
+    const rootsV = starts ? starts.slice() : []; if (!starts) for (let v = 0; v < N; v++) if (onB[v]) rootsV.push(v);
+    for (const v of rootsV) if (dep[v] < 0) { dep[v] = 0; }
+    for (let h = 0, qq = rootsV.filter(v => dep[v] === 0); h < qq.length; h++) { const u = qq[h]; for (const m of (adjB.get(u) || [])) if (dep[m] < 0) { dep[m] = dep[u] + 1; qq.push(m); } }
+    for (const p of paths) {
+      let t = gt[p[0]] >= 0 ? gt[p[0]] : Math.max(dep[p[0]], 0);
+      for (let i = 0; i < p.length; i++) { if (i) t += 1; if (gt[p[i]] < 0 || gt[p[i]] > t) gt[p[i]] = t; else t = gt[p[i]]; }
+    }
+    const withT = (s, t) => s.replace(/^<(\w+)/, '<$1 data-t="' + t + '"');
+    const vT = v => (gt[v] < 0 ? 0 : gt[v]);
+    const cellT = c => { let m = Infinity; for (const loop of c.loops) for (const v of loop) if (gt[v] >= 0 && gt[v] < m) m = gt[v]; return m === Infinity ? 0 : m; };
+    let maxT = 0; for (let v = 0; v < N; v++) if (gt[v] > maxT) maxT = gt[v];
+    // 派角色
+    const role = new Array(cells.length).fill(null), info = {};
+    const vcells = new Map();
+    cells.forEach((c, ci) => { if (!c) return; for (const loop of c.loops) for (const v of loop) { if (!vcells.has(v)) vcells.set(v, []); vcells.get(v).push(ci); } });
+    const usedEdges = new Set(); for (const p of paths) for (let i = 0; i + 1 < p.length; i++) usedEdges.add(ekey(p[i], p[i + 1]));
+    const cent = cells.map(c => c ? cellCenter(c, shape) : null);
+    const ends = [];
+    for (const p of paths) if (p.length >= 4) ends.push([p[p.length - 1], p[p.length - 2]]);
+    ends.sort((a, b) => (vcells.get(a[0]) || []).some(ci => cells[ci].heavy) ? -1 : 0);
+    for (const [v, nb] of ends) {
+      let best = null, bs = -1;
+      for (const ci of (vcells.get(v) || [])) {
+        if (role[ci] !== null) continue;
+        const t = unit(vid.xy[nb], vid.xy[v]), d = unit(vid.xy[v], cent[ci]);
+        const cosang = t[0] * d[0] + t[1] * d[1];
+        if (cosang < 0.15) continue;
+        const s = cells[ci].area * (1 + cosang) * (cells[ci].heavy ? 3 : 1);
+        if (s > bs) { bs = s; best = ci; }
+      }
+      if (best !== null) { role[best] = 'flower'; info[best] = v; }
+    }
+    // 留几格歇着：不开花、不长叶，攒一个芽或落一片瓣，让藤与叶之间有空隙喘气
+    const restP = opt.rest === undefined ? 0.14 : opt.rest;
+    cells.forEach((c, ci) => {
+      if (!c || role[ci] !== null) return;
+      if (!c.heavy && rng.uniform(0, 1) < restP) { role[ci] = rng.uniform(0, 1) < 0.5 ? 'bud' : 'petal'; return; }
+      let best = null, bd = -1;
+      for (const loop of c.loops) for (let i = 0; i < loop.length; i++) {
+        const u = loop[i], v = loop[(i + 1) % loop.length];
+        if (!usedEdges.has(ekey(u, v))) continue;
+        let far = null, fd = -1;
+        for (const w of loop) { const d = segDist(vid.xy[w], vid.xy[u], vid.xy[v])[0]; if (d > fd) { fd = d; far = w; } }
+        if (fd > bd) { bd = fd; best = [u, v, far]; }
+      }
+      if (best !== null) { role[ci] = 'leaf'; info[ci] = best; }
+    });
+    cells.forEach((c, ci) => { if (!c) return; if (role[ci] === null) role[ci] = c.heavy ? 'bud' : 'petal'; });
+    // 画
+    const svg = [];
+    svg.push(`<path d="${shapePath(spec.circles)}" transform="scale(${K})" fill="${pal.bg}"/>`);
+    if (!opt.bare) { svg.push('<g class="lgCells">'); for (const c of cells) { if (!c) continue; for (const loop of c.loops) svg.push(`<polygon points="${loop.map(v => P(vid.xy[v])).join(' ')}" fill="${pal.cellFill}" stroke="${pal.cellLine}" stroke-width="${f1(0.4 * K * LW)}"/>`); } svg.push('</g>'); }
+    const counts = {};
+    svg.push('<g class="lgPlants">');
+    cells.forEach((c, ci) => {
+      if (!c) return; counts[role[ci]] = (counts[role[ci]] || 0) + 1;
+      if (role[ci] === 'leaf') {
+        const [u, v, far] = info[ci]; const [d, M] = segDist(vid.xy[far], vid.xy[u], vid.xy[v]);
+        const lt = Math.max(vT(u), vT(v)) + 1;   // 叶子等藤爬到它那条边上再冒头
+        svg.push(...drawLeaf(M, vid.xy[far], Math.hypot(vid.xy[v][0] - vid.xy[u][0], vid.xy[v][1] - vid.xy[u][1]) / 2, rng, pal, K, shape).map(s => withT(s, lt)));
+      } else if (role[ci] === 'petal') {
+        const c0 = cent[ci]; const r0 = minRay(c0, c.pieces, 24);
+        const th = rng.uniform(0, 2 * Math.PI), L = 0.5 * r0, wd = 0.32 * L, ux = Math.cos(th), uy = Math.sin(th);
+        const a = [c0[0] - ux * L / 2, c0[1] - uy * L / 2], b = [c0[0] + ux * L / 2, c0[1] + uy * L / 2];
+        const c1 = [(a[0] + b[0]) / 2 - uy * wd * 2, (a[1] + b[1]) / 2 + ux * wd * 2], c2 = [(a[0] + b[0]) / 2 + uy * wd * 2, (a[1] + b[1]) / 2 - ux * wd * 2];
+        svg.push(withT(`<path d="M${P(a)} Q${P(c1)} ${P(b)} Q${P(c2)} ${P(a)} Z" fill="${pal.peach}" stroke="${pal.peachS}" stroke-width="${f1(0.5 * K * LW)}"/>`, cellT(c) + 1.5));
+      } else if (role[ci] === 'bud') {
+        const c0 = cent[ci]; const r0 = minRay(c0, c.pieces, 24);
+        svg.push(...drawBud(c0, r0, rng, pal, K).map(s => withT(s, cellT(c) + 1)));
+      }
+    });
+    svg.push('</g>', '<g class="lgVines">');
+    for (const ci in info) if (role[ci] === 'flower') {
+      const v = info[ci], c = cent[ci], pv = vid.xy[v];
+      const d = stemD(pv, c, shape, K);
+      if (d) svg.push(`<path d="${d}" stroke="${pal.dark}" stroke-width="${f1(1.1 * K * LW)}" fill="none" stroke-linecap="round"/>`);
+    }
+    const bloomedV = new Set(); for (const ci in info) if (role[ci] === 'flower') bloomedV.add(info[ci]);
+    let tendrils = 0;
+    for (const p of paths) {
+      const raw = bowPath(p.map(v => vid.xy[v]), opt.bow === undefined ? 0.09 : opt.bow, rng), sm0 = catmull(raw, 10);
+      const sm = polyInside(sm0, shape, -0.3) ? sm0 : (polyInside(raw, shape, -0.3) ? raw : p.map(v => vid.xy[v]));   // 平滑曲线要是鼓出洞外，这条藤就退回折线
+      svg.push(`<polyline points="${sm.map(P).join(' ')}" fill="none" stroke="${pal.dark}" stroke-width="${f1(1.6 * K * LW)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+      if (p.length >= 2) {
+        const tip = p[p.length - 1], prev = p[p.length - 2];
+        const T = vid.xy[tip];
+        if (!bloomedV.has(tip) && shape.inHole(T[0], T[1], 0.9 * K + 2.6 * K)) { svg.push(...drawTendril(T, vid.xy[prev], rng, pal, K, shape)); tendrils++; }
+        const S = vid.xy[p[0]];
+        if (!bloomedV.has(p[0]) && rng.uniform(0, 1) < 0.5 && shape.inHole(S[0], S[1], 0.9 * K + 2.6 * K)) { svg.push(...drawTendril(S, vid.xy[p[1]], rng, pal, K, shape)); tendrils++; }
+      }
+    }
+    svg.push('</g>', '<g class="lgFlowers">');
+  cells.forEach((c, ci) => { if (c && role[ci] === 'flower') svg.push(`<g class="fl">${drawFlower(cent[ci], c.pieces, rng, pal, K, !!c.heavy).join('')}</g>`); });
+    svg.push('</g>');
+    const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+    return { svg: svg.join('\n'), stats: { sites: sites.length, corners: N, cells: cells.filter(Boolean).length, vines: paths.length, longest: paths.reduce((m, p) => Math.max(m, p.length), 0), roles: counts, edges: edges.length, fdiag: fd, lens: fd.len, ms: Math.round(ms) } };
+  }
+  function piecesCentroid(pieces) {
+    let A = 0, cx = 0, cy = 0;
+    for (const q of pieces) { const a = Math.abs(signedArea(q)), c = centroid(q); A += a; cx += c[0] * a; cy += c[1] * a; }
+    return A > 0 ? [cx / A, cy / A] : centroid(pieces[0]);
+  }
+  // 格子的「心」：几块凸块拼起来的格子，按面积加权的重心可能落到洞外（凹腰处），那就改用最大那一块的重心
+  function cellCenter(c, shape) {
+    const m = piecesCentroid(c.pieces);
+    if (shape.inHole(m[0], m[1], 0)) return m;
+    let best = null, ba = -1;
+    for (const q of c.pieces) { const a = Math.abs(signedArea(q)); if (a > ba) { ba = a; best = q; } }
+    return centroid(best);
+  }
+  function minRay(c, pieces, k) { let m = Infinity; for (let i = 0; i < k; i++) { const d = rayDist(c, 2 * Math.PI * i / k, pieces); if (d && d < m) m = d; } return m === Infinity ? 6 : m; }
+  function shapePath(circles) { return circles.map(o => `M${f1(o[0] - o[2])},${f1(o[1])} A${f1(o[2])},${f1(o[2])} 0 1 0 ${f1(o[0] + o[2])},${f1(o[1])} A${f1(o[2])},${f1(o[2])} 0 1 0 ${f1(o[0] - o[2])},${f1(o[1])} Z`).join(' '); }
+  // 花茎：藤尖 v 到花心 c 的一小段，先试往两侧各弯一点，弯出去（控制点或曲线出洞）就改直茎，直茎也出洞就不画
+  function stemD(v, c, shape, K) {
+    const L = Math.hypot(c[0] - v[0], c[1] - v[1]);
+    if (L < 0.6 * K) return '';
+    const nx = -(c[1] - v[1]) / L, ny = (c[0] - v[0]) / L;
+    for (const s of [1, -1]) {
+      const w = s * 0.16 * L, q = [(v[0] + c[0]) / 2 + nx * w, (v[1] + c[1]) / 2 + ny * w];
+      const pts = [];
+      for (let i = 0; i <= 8; i++) { const t = i / 8, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, d = t * t; pts.push([a * v[0] + b * q[0] + d * c[0], a * v[1] + b * q[1] + d * c[1]]); }
+      if (polyInside(pts, shape, 0)) return `M${P(v)} Q${P(q)} ${P(c)}`;
+    }
+    return segInside(v, c, shape, 0, 8) ? `M${P(v)} L${P(c)}` : '';
+  }
+  // 叶子：叶柄 M（格子一条边的中点）到叶尖 F（对面最远的角点）。shape 给了的话，叶轴穿出洞外的部分截掉，叶缘按到洞边的实际距离收窄
+  function drawLeaf(M, F, halfseg, rng, pal, K, shape) {
+    let ax = F[0] - M[0], ay = F[1] - M[1], L = Math.hypot(ax, ay) || 1e-9;
+    if (shape) {   // 叶轴一路都在洞里吗？跨过凹腰的格子，轴线会穿出去：把叶尖收到最后还在洞里的采样点
+      let tt = 1;
+      for (let i = 1; i <= 12; i++) { const t = i / 12; if (!shape.inHole(M[0] + ax * t, M[1] + ay * t, 0.3 * K)) { tt = (i - 1) / 12; break; } }
+      if (tt < 1) { ax *= tt; ay *= tt; L = Math.hypot(ax, ay); }
+      if (L < 2 * K) return [];
+    }
+    const ux = ax / L, uy = ay / L, nx = -uy, ny = ux;
+    const wmax = Math.min(rng.uniform(0.34, 0.46) * L, 0.85 * Math.max(halfseg, 4 * K));
+    const A = [], B = [], steps = 9, fat = rng.uniform(0.55, 1.05); // fat 小 → 圆叶，大 → 柳叶
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps; let w = wmax * Math.pow(Math.sin(Math.PI * t), fat);
+      w = Math.min(w, 0.92 * (1 - t) * Math.max(halfseg, 1e-6));
+      const cx = M[0] + t * ax, cy = M[1] + t * ay;
+      if (shape) {   // 两侧到洞边多远，叶缘就最多伸到八成（给平滑曲线的鼓出留余量）
+        const dl = rayHole([cx, cy], nx, ny, shape), dr = rayHole([cx, cy], -nx, -ny, shape);
+        w = Math.min(w, 0.8 * dl, 0.8 * dr);
+      }
+      A.push([cx + w * nx, cy + w * ny]); B.push([cx - w * nx, cy - w * ny]);
+    }
+    const outline = [M].concat(A, [F], B.reverse());
+    let sm = catmull(outline.concat([M]), 4);
+    // 平滑曲线在凹角处会鼓出洞外：出了就退回折线轮廓；折线也出（叶缘切过凹角）就不画这片叶
+    if (shape && !polyInside(sm, shape, 0)) sm = outline;
+    if (shape && !polyInside(sm, shape, 0)) return [];
+    const col = rng.choice(pal.g), rib = [M[0] + 0.9 * ax, M[1] + 0.9 * ay];
+    return [`<path d="M${sm.map(P).join(' L')} Z" fill="${col}" stroke="${pal.dark}" stroke-width="${f1(0.7 * K * LW)}" stroke-linejoin="round"/>`,
+            `<path d="M${P(M)} L${P(rib)}" stroke="${pal.dark}" stroke-width="${f1(0.5 * K * LW)}" fill="none" opacity="0.6"/>`];
+  }
+  // 卷须：从藤尖 T 顺着方向 d 先伸出 r0，再往里卷 ~1.75 圈，半径收到 28%；sign 定左右旋
+  // shape 给了的话，按曲线上的实际点核对：卷出洞外就换个旋向，还不行就缩一圈，再不行就不画
+  function drawTendril(T, prev, rng, pal, K, shape) {
+    const d = unit(prev, T); let r0 = rng.uniform(1.6, 2.6) * K; const sign = rng.uniform(0, 1) < 0.5 ? 1 : -1, turns = rng.uniform(1.5, 1.9) * 2 * Math.PI;
+    const Cc = [T[0] + d[0] * r0, T[1] + d[1] * r0], phi0 = Math.atan2(T[1] - Cc[1], T[0] - Cc[0]);
+    const ptsOf = (sg, rr) => { const out = []; for (let i = 0; i <= 30; i++) { const s = i / 30, a = phi0 + sg * turns * s, r = rr * (1 - 0.72 * s); out.push([Cc[0] + Math.cos(a) * r, Cc[1] + Math.sin(a) * r]); } return out; };
+    let pts = ptsOf(sign, r0);
+    if (shape && !polyInside(pts, shape, 0.2 * K)) {
+      pts = ptsOf(-sign, r0);
+      if (!polyInside(pts, shape, 0.2 * K)) { pts = ptsOf(sign, 0.6 * r0); if (!polyInside(pts, shape, 0.2 * K)) return []; }
+    }
+    return [`<polyline points="${pts.map(P).join(' ')}" fill="none" stroke="${pal.dark}" stroke-width="${f1(0.55 * K * LW)}" stroke-linecap="round" stroke-linejoin="round"/>`];
+  }
+  // 二次曲线 Bézier 实际画出来的线在不在洞里：取 8 个采样点核对（控制点在洞外不代表曲线出洞，所以按曲线查）
+  function qInside(a, c, b, shape, m) {
+    for (let i = 0; i <= 8; i++) { const t = i / 8, u = 1 - t; if (!shape.inHole(u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1], m)) return false; }
+    return true;
+  }
+  // 花苞：一颗合拢的小水滴（花瓣色），底下两片萼叶托着；半长按细胞最近边距缩，整颗待在格子里
+  // shape 给了的话按曲线核对：萼叶出洞就不画那一片；苞身出洞（格子太小、半长到了下限还放不下）整颗不画
+  function drawBud(c, r0, rng, pal, K, shape) {
+    const th = rng.uniform(0, 2 * Math.PI), ux = Math.cos(th), uy = Math.sin(th), nx = -uy, ny = ux;
+    const L = Math.max(2.2 * K, Math.min(0.9 * r0, 7 * K)), W = 0.9 * L; // L：从心到尖的半长；W：控制点偏移（实际鼓出约一半）
+    const B = [c[0] - ux * 0.8 * L, c[1] - uy * 0.8 * L], T = [c[0] + ux * L, c[1] + uy * L];
+    const mid = [(B[0] + T[0]) / 2, (B[1] + T[1]) / 2], l1 = [mid[0] + nx * W, mid[1] + ny * W], l2 = [mid[0] - nx * W, mid[1] - ny * W];
+    if (shape && !(qInside(B, l1, T, shape, 0) && qInside(T, l2, B, shape, 0))) return [];
+    const out = [];
+    for (const s of [-1, 1]) { // 萼叶：从苞底向两侧斜出，短而圆
+      const a = th + s * 0.95, vx = Math.cos(a), vy = Math.sin(a), ll = 0.62 * L, w = 0.22 * L, tip = [B[0] + vx * ll, B[1] + vy * ll];
+      const cc = [B[0] + vx * ll * 0.45, B[1] + vy * ll * 0.45], ca = [cc[0] - vy * w, cc[1] + vx * w], cb = [cc[0] + vy * w, cc[1] - vx * w];
+      if (shape && !(qInside(B, ca, tip, shape, 0) && qInside(tip, cb, B, shape, 0))) continue;
+      out.push(`<path d="M${P(B)} Q${P(ca)} ${P(tip)} Q${P(cb)} ${P(B)} Z" fill="${rng.choice(pal.g)}" stroke="${pal.dark}" stroke-width="${f1(0.45 * K * LW)}" stroke-linejoin="round"/>`);
+    }
+    out.push(`<path d="M${P(B)} Q${P(l1)} ${P(T)} Q${P(l2)} ${P(B)} Z" fill="${rng.choice(pal.p)}" stroke="${pal.pS}" stroke-width="${f1(0.5 * K * LW)}" stroke-linejoin="round"/>`);
+    out.push(`<path d="M${P(B)} Q${P([mid[0] + nx * W * 0.3, mid[1] + ny * W * 0.3])} ${P(T)}" fill="none" stroke="${pal.pS}" stroke-width="${f1(0.35 * K * LW)}" opacity="0.55"/>`);
+    return out;
+  }
+  function drawFlower(c, pieces, rng, pal, K) {
+    const rays = []; for (let i = 0; i < 72; i++) { const d = rayDist(c, 2 * Math.PI * i / 72, pieces); rays.push(d || 0); }
+    const k = rng.choice([5, 6, 6, 7, 8]), off = rng.uniform(0, 2 * Math.PI), petals = [];
+    const pt = (angle, f) => { const j = ((Math.round(angle / (2 * Math.PI) * 72) % 72) + 72) % 72, rr = rays[j] || 0; return [c[0] + Math.min(f, 0.7 * rr) * Math.cos(angle), c[1] + Math.min(f, 0.7 * rr) * Math.sin(angle)]; };
+    for (let i = 0; i < k; i++) {
+      const th = off + 2 * Math.PI * i / k, j = ((Math.round(th / (2 * Math.PI) * 72) % 72) + 72) % 72, r = rays[j] || 0, L = 0.88 * r;
+      if (L < 2 * K) continue;
+      const tip = [c[0] + L * Math.cos(th), c[1] + L * Math.sin(th)], c1 = pt(th - 0.6, 0.55 * L), c2 = pt(th + 0.6, 0.55 * L), col = rng.choice(pal.p);
+      petals.push(`<path d="M${P(c)} Q${P(c1)} ${P(tip)} Q${P(c2)} ${P(c)} Z" fill="${col}" stroke="${pal.pS}" stroke-width="${f1(0.6 * K * LW)}"/>`);
+    }
+    rng.shuffle(petals);
+    const meanr = rays.reduce((s, x) => s + x, 0) / (rays.length || 1), core = Math.max(1.5 * K, 0.16 * meanr);
+    petals.push(`<circle cx="${f1(c[0])}" cy="${f1(c[1])}" r="${f1(core)}" fill="${pal.y}" stroke="${pal.yd}" stroke-width="${f1(0.5 * K * LW)}"/>`);
+    return petals;
+  }
+
+  return { grow, makeShape, palette, BASE, PALETTES, shapePath };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var G = window.FloralGrow, K = 2.3, TAU = Math.PI * 2;
+  var SHAPES = {
+    haitang: { name: '海棠', circles: [[0, 62, 94], [0, -62, 94], [62, 0, 94], [-62, 0, 94]] },
+    mei:     { name: '梅花', circles: [0, 1, 2, 3, 4].map(function (i) { return [+(52 * Math.sin(TAU * i / 5)).toFixed(1), +(-52 * Math.cos(TAU * i / 5)).toFixed(1), 60]; }) },
+    hulu:    { name: '葫芦', circles: [[0, -80, 46], [0, -34, 40], [0, 16, 86]] },
+    // 桃：两瓣在上、当中一道浅缝（顶上那道缝是桃的蒂），下面两小圆收出尖来（尖朝下，和回廊里的桃一个站法）
+    tao:     { name: '桃', circles: [[38, -44, 42], [-38, -44, 42], [0, 6, 70], [0, 80, 24], [0, 102, 8]] },
+    yue:     { name: '月洞', circles: [[0, 0, 140]] },
+    liang:   { name: '双环', circles: [[-52, 0, 70], [52, 0, 70]] },
+  };
+  var PALS = { meadow: '草甸', qinghua: '青花', autumn: '秋', night: '夜园' };
+  var WALL_FRAME = { brick: '#5b616b', line: '#e8dcc0' };
+
+  // 洞形面积：2 格网格数一数，用来按面积定锚点数（海棠 = 200）
+  function areaOf(cs) {
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, i;
+    for (i = 0; i < cs.length; i++) { x0 = Math.min(x0, cs[i][0] - cs[i][2]); y0 = Math.min(y0, cs[i][1] - cs[i][2]); x1 = Math.max(x1, cs[i][0] + cs[i][2]); y1 = Math.max(y1, cs[i][1] + cs[i][2]); }
+    var g = 2, n = 0, x, y, k, hit;
+    for (x = x0 + g / 2; x < x1; x += g) for (y = y0 + g / 2; y < y1; y += g) {
+      hit = false;
+      for (k = 0; k < cs.length; k++) if ((x - cs[k][0]) * (x - cs[k][0]) + (y - cs[k][1]) * (y - cs[k][1]) <= cs[k][2] * cs[k][2]) { hit = true; break; }
+      if (hit) n++;
+    }
+    return n * g * g;
+  }
+  var A0 = areaOf(SHAPES.haitang.circles), k;
+  for (k in SHAPES) SHAPES[k].n = Math.max(50, Math.round(areaOf(SHAPES[k].circles) / A0 * 200));
+
+  function bboxOf(cs) {
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (var i = 0; i < cs.length; i++) { x0 = Math.min(x0, cs[i][0] - cs[i][2]); y0 = Math.min(y0, cs[i][1] - cs[i][2]); x1 = Math.max(x1, cs[i][0] + cs[i][2]); y1 = Math.max(y1, cs[i][1] + cs[i][2]); }
+    return [x0, y0, x1, y1];
+  }
+
+  var win = document.getElementById('win'), plaque = document.getElementById('plaque'), meta = document.getElementById('meta'), hint = document.getElementById('hint'), pin = document.getElementById('pin');
+
+  function readState() {
+    var h = new URLSearchParams(location.hash.replace(/^#/, ''));
+    var w = h.get('w'), p = h.get('p'), s = h.get('s');
+    return { w: SHAPES[w] ? w : 'haitang', p: PALS[p] ? p : 'meadow', s: s !== null && /^\d+$/.test(s) ? +s : null };
+  }
+  function writeState() {
+    var q = new URLSearchParams();
+    q.set('w', cur.w); q.set('p', cur.p); if (cur.s !== null) q.set('s', String(cur.s));
+    history.replaceState(null, '', '#' + q.toString());
+  }
+  function randSeed() { return ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) % 1000000; }
+
+  var cur = readState(), lastSeed = null;
+
+  function frame(d) {
+    return '<path d="' + d + '" transform="scale(' + K + ')" fill="' + WALL_FRAME.brick + '" stroke="' + WALL_FRAME.brick + '" stroke-width="18" stroke-linejoin="round"/>'
+         + '<path d="' + d + '" transform="scale(' + K + ')" fill="' + WALL_FRAME.line + '" stroke="' + WALL_FRAME.line + '" stroke-width="4" stroke-linejoin="round"/>';
+  }
+
+  function render() {
+    var sh = SHAPES[cur.w];
+    var seed = cur.s === null ? randSeed() : cur.s;
+    var r = G.grow({ circles: sh.circles }, { seed: seed, n: sh.n, palette: cur.p === 'meadow' ? undefined : cur.p });
+    lastSeed = seed;
+    var b = bboxOf(sh.circles), x0 = b[0] * K, y0 = b[1] * K, x1 = b[2] * K, y1 = b[3] * K, pad = 36 * K;
+    win.setAttribute('viewBox', [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad].join(' '));
+    win.innerHTML = frame(G.shapePath(sh.circles)) + r.svg;
+    animateGrowth();
+    var st = r.stats, roles = st.roles || {};
+    plaque.textContent = sh.name + ' · ' + PALS[cur.p] + ' · 种子 ' + seed + (cur.s === null ? '' : ' · 已固定');
+    meta.textContent = '花 ' + (roles.flower || 0) + ' · 叶 ' + (roles.leaf || 0) + ' · 芽 ' + (roles.bud || 0) + ' · 落瓣 ' + (roles.petal || 0) + ' · 藤 ' + st.vines + ' 条 · 用时 ' + st.ms + ' 毫秒';
+    hint.textContent = cur.s === null
+      ? '不固定的话，刷新一页就重新撒种长一窗；空格键或「再长一窗」也换。'
+      : '这一窗已固定在链接里，刷新还是它；点「再长一窗」才换新种子。';
+    pin.href = '#' + new URLSearchParams({ w: cur.w, p: cur.p, s: seed }).toString();
+    markButtons();
+  }
+
+  // 把长好的这一窗倒回去重长一遍给人看：地盘先浮出来，藤顺着长的次序一根根爬，
+  // 叶子随后冒头，最后花一朵朵开。约两秒长完。系统设了「减少动态效果」就不放，直接给成窗。
+  function animateGrowth() {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!win.animate || !Element.prototype.animate) return;
+    var q = function (sel) { return Array.prototype.slice.call(win.querySelectorAll(sel)); };
+    var cap = function (i, step, max) { return Math.min(i * step, max); };
+    q('.lgCells polygon').forEach(function (el, i) {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: cap(i, 2, 500), fill: 'backwards', easing: 'ease-out' });
+    });
+    q('.lgVines polyline').forEach(function (el, i) {
+      var L = el.getTotalLength();
+      el.animate([{ strokeDasharray: L + ' ' + L, strokeDashoffset: L }, { strokeDasharray: L + ' ' + L, strokeDashoffset: 0 }],
+        { duration: 420, delay: 300 + cap(i, 9, 900), fill: 'backwards', easing: 'ease-out' });
+    });
+    q('.lgPlants > *').forEach(function (el, i) {
+      el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
+      el.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }],
+        { duration: 380, delay: 800 + cap(i, 4, 800), fill: 'backwards', easing: 'cubic-bezier(.2,1.3,.4,1)' });
+    });
+    q('.lgVines path').forEach(function (el, i) {   // 花茎：和它那朵花同时抽出
+      var L = el.getTotalLength();
+      el.animate([{ strokeDasharray: L + ' ' + L, strokeDashoffset: L }, { strokeDasharray: L + ' ' + L, strokeDashoffset: 0 }],
+        { duration: 300, delay: 1400 + cap(i, 36, 700), fill: 'backwards', easing: 'ease-out' });
+    });
+    q('.lgFlowers > g').forEach(function (el, i) {
+      el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
+      el.animate([{ opacity: 0, transform: 'scale(.1)' }, { opacity: 1, transform: 'scale(1)' }],
+        { duration: 520, delay: 1400 + cap(i, 36, 700), fill: 'backwards', easing: 'cubic-bezier(.2,1.5,.4,1)' });
+    });
+  }
+
+  function markButtons() {
+    document.querySelectorAll('#shapeGrp button').forEach(function (b) { b.classList.toggle('on', b.dataset.w === cur.w); });
+    document.querySelectorAll('#palGrp button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === cur.p); });
+  }
+
+  function regrow() { cur.s = null; writeState(); render(); }
+
+  // 控件
+  (function () {
+    var sg = document.getElementById('shapeGrp'), pg = document.getElementById('palGrp'), key;
+    for (key in SHAPES) (function (k) {
+      var b = document.createElement('button'); b.textContent = SHAPES[k].name; b.dataset.w = k;
+      b.addEventListener('click', function () { cur.w = k; writeState(); render(); }); sg.appendChild(b);
+    })(key);
+    for (key in PALS) (function (k) {
+      var b = document.createElement('button'); b.textContent = PALS[k]; b.dataset.p = k;
+      b.addEventListener('click', function () { cur.p = k; writeState(); render(); }); pg.appendChild(b);
+    })(key);
+    document.getElementById('regrow').addEventListener('click', regrow);
+    // 空格：焦点在哪儿都换新窗（刚点过按钮时焦点会留在按钮上，这时按空格也该换）。
+    // 只有输入框里不抢；按钮上的空格会在松键时触发一次点击，所以松键也拦掉。
+    document.addEventListener('keydown', function (e) {
+      if (e.code !== 'Space') return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      e.preventDefault(); regrow();
+    });
+    document.addEventListener('keyup', function (e) { if (e.code === 'Space') e.preventDefault(); });
+    window.addEventListener('hashchange', function () { cur = readState(); render(); });
+  })();
+
+  render();
+})();
+</script>
+</body>
+</html>
