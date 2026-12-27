@@ -1,12 +1,11 @@
 <!doctype html>
 <html lang="zh">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
 <title>花窗回廊 · garden corridor · live</title>
 <style>
 html, body {margin: 0; height: 100%; background: #2a221c; font: 12px -apple-system, "PingFang SC", sans-serif; overflow-x: auto; overflow-y: hidden}
-#ctl {position: fixed; z-index:12;left: 14px; top: 55px; display: flex; align-items: center; gap: 4px 12px; color: #f1ebdd; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7)}
+#ctl {position: fixed; left: 14px; top: 12px; display: flex; align-items: center; gap: 4px 12px; color: #f1ebdd; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7)}
 #ctl button, #ctl a {font: inherit; letter-spacing: .08em; background: transparent; color: inherit; text-shadow: inherit; border: 1px solid rgba(241, 235, 221, .55); border-radius: 2px; padding: 3px 10px; cursor: pointer; text-decoration: none}
 #ctl button:hover {background: #f1ebdd; color: #2a221c; text-shadow: none}
 #ctl a {border-color: transparent; border-bottom: 1px dashed rgba(241, 235, 221, .7); padding: 3px 2px}
@@ -19,9 +18,9 @@ html:not(.js) #ctl {display: none}
 #cap a {color: inherit; pointer-events: auto}
 #hint {position: fixed; left: 14px; bottom: 10px; color: #f1ebdd; opacity: .85; letter-spacing: .08em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); pointer-events: none}
 </style>
-<style>body>p:first-child>a[href="./"]{position:relative;z-index:20;display:inline-block;background:#f3eee2;color:#322326!important;font:bold 14px Georgia,serif;padding:7px 12px;border:1px solid #322326}</style></head>
+</head>
 <body>
-<p style="margin:0;padding:10px 14px;font:14px/1.6 system-ui,sans-serif"><a href="./" style="color:#5b6bbf;text-decoration:none">← Kiki 私人博物馆</a></p>
+<p style="margin:0;padding:10px 14px;font:14px/1.6 system-ui,sans-serif"><a href="./" style="color:#5b6bbf;text-decoration:none">← 回到小屋 · Back to Kiki's place</a></p>
 
 <div id="wrap">
 <svg id="wall" viewBox="0 0 8100 1100" xmlns="http://www.w3.org/2000/svg" data-grow="./grow.html">
@@ -1714,7 +1713,7 @@ html:not(.js) #ctl {display: none}
 </div>
 <div id="hint">← 移步 → 换景</div>
 <div id="ctl"><button id="regrow" title="快捷键：空格">再长一廊</button><a id="pin" href="#" title="把这一廊的种子写进网址">固定此廊</a><span id="st"></span></div>
-<div id="cap"><a href="./windows.html">花漏窗 ↩</a> · Kiki 的花窗回廊 · 月洞邀月 / 海棠春霭 / 扇来风 / 葫芦秋实 / 六方眠云 / 桃桃夭 / 瓶清供 / 冰裂霜华 / 梅花暗香 / 双环连理 / 书条洗砚 / 八角星络纬 / 新月玉钩 / 鱼在藻 / 猫衔蝉 / 心相印 · 700×700 无缝 · 六扇活窗现长 · 点活窗进同一扇，其余进整墙</div>
+<div id="cap"><a href="./windows.html">花漏窗 ↩</a> · Kiki 的花窗回廊 · 月洞邀月 / 海棠春霭 / 扇来风 / 葫芦秋实 / 六方眠云 / 桃桃夭 / 瓶清供 / 冰裂霜华 / 梅花暗香 / 双环连理 / 书条洗砚 / 八角星络纬 / 新月玉钩 / 鱼在藻 / 猫衔蝉 / 心相印 · 700×700 无缝 · 十六扇活窗现长 · 点哪扇进哪扇（放大了的同一扇）</div>
 <script>
 /* grow.js — 往任意「圆并集」洞形里长一窗花。
    思路来自 Lingdong Huang（MIT Media Lab）的 non-overlapping floral patterns，
@@ -1812,6 +1811,109 @@ html:not(.js) #ctl {display: none}
     for (let i = 0; i < seg; i++) { const a = 2 * Math.PI * i / seg; poly.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
     return poly;
   }
+  // ---------- 简单多边形 → 互不重叠的凸块 ----------
+  // 走的是 Hertel–Mehlhorn 的路数：先耳切成三角，再把共用一条边的两块并起来试试——并出来还是凸的才真并。
+  // 并到最后每条剩下的内部对角线两端至少有一个反手角，块数不超过 4r−2（r 是反手角数）。
+  function cross3(a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); }
+  function isConvexIdx(P, idx, eps) {
+    const n = idx.length;
+    for (let i = 0; i < n; i++) if (cross3(P[idx[i]], P[idx[(i + 1) % n]], P[idx[(i + 2) % n]]) < -eps) return false;
+    return true;
+  }
+  function cleanRing(P, tol) {
+    const out = [];
+    for (const p of P) { const q = out[out.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > tol) out.push([p[0], p[1]]); }
+    while (out.length > 1 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= tol) out.pop();
+    for (let i = 0; out.length > 3 && i < out.length;) {   // 几乎共线的点对形状没贡献，去掉（省得耳切为难）
+      const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const la = Math.hypot(b[0] - a[0], b[1] - a[1]), lb = Math.hypot(c[0] - b[0], c[1] - b[1]);
+      if (Math.abs(cross3(a, b, c)) <= 1e-9 * la * lb && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0) out.splice(i, 1);
+      else i++;
+    }
+    return out;
+  }
+  function pointInTri(p, a, b, c, eps) { return cross3(a, b, p) >= -eps && cross3(b, c, p) >= -eps && cross3(c, a, p) >= -eps; }
+  // 耳切：P 逆时针简单多边形 → 三角形表（每块是顶点下标环）
+  function triangulate(P) {
+    const bb = bboxOf([P]), eps = 1e-12 * Math.max(1, (bb[2] - bb[0]) * (bb[3] - bb[1]));
+    const n = P.length, idx = []; for (let i = 0; i < n; i++) idx.push(i);
+    const tris = []; let guard = 0;
+    while (idx.length > 3 && guard++ < 20 * n) {
+      let clipped = -1;
+      for (let i = 0; i < idx.length && clipped < 0; i++) {
+        const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+        const a = P[ia], b = P[ib], c = P[ic];
+        if (cross3(a, b, c) <= eps) continue;   // 反手角（或直角）不能当耳朵
+        let ok = true;
+        for (let j = 0; j < idx.length && ok; j++) { const k = idx[j]; if (k === ia || k === ib || k === ic) continue; if (pointInTri(P[k], a, b, c, eps)) ok = false; }
+        if (ok) { tris.push([ia, ib, ic]); clipped = i; }
+      }
+      if (clipped < 0) {   // 兜底：数值上找不到严格的耳朵，就切最胖的那个凸角
+        let bi = -1, ba = -Infinity;
+        for (let i = 0; i < idx.length; i++) { const cr = cross3(P[idx[(i + idx.length - 1) % idx.length]], P[idx[i]], P[idx[(i + 1) % idx.length]]); if (cr > ba) { ba = cr; bi = i; } }
+        if (bi < 0) break;
+        tris.push([idx[(bi + idx.length - 1) % idx.length], idx[bi], idx[(bi + 1) % idx.length]]); clipped = bi;
+      }
+      idx.splice(clipped, 1);
+    }
+    if (idx.length === 3) tris.push([idx[0], idx[1], idx[2]]);
+    return tris;
+  }
+  // 把三角并成尽量少的凸块：每轮找一条被两块共用的边，试着沿它把两块并起来，并出来是凸的就真并，直到一条也并不动
+  function mergeTris(P, tris, eps) {
+    let pieces = tris.map(t => t.slice());
+    for (let pass = 0; pass < 4 * P.length; pass++) {
+      const own = new Map();
+      pieces.forEach((pc, i) => { for (let x = 0; x < pc.length; x++) { const key = ekey(pc[x], pc[(x + 1) % pc.length]); let l = own.get(key); if (!l) { l = []; own.set(key, l); } l.push(i); } });
+      let merged = false;
+      for (const [key, l] of own) {
+        if (l.length !== 2) continue;
+        let A = pieces[l[0]], B = pieces[l[1]];
+        let xa = -1, xb = -1;
+        for (let i = 0; i < A.length; i++) if (ekey(A[i], A[(i + 1) % A.length]) === key) xa = i;
+        for (let i = 0; i < B.length; i++) if (ekey(B[i], B[(i + 1) % B.length]) === key) xb = i;
+        if (xa < 0 || xb < 0) continue;
+        if (A[xa] !== B[(xb + 1) % B.length]) { const t = A; A = B; B = t; const tx = xa; xa = xb; xb = tx; }   // 统一成 A 里 u→v、B 里 v→u
+        // 两块只能共用这一条边：还共用别的边的话并出来会是一个自我碰到的环
+        let shared = 0;
+        for (let i = 0; i < B.length; i++) { const k2 = ekey(B[i], B[(i + 1) % B.length]); const o = own.get(k2); if (o && o.length === 2 && (o[0] === l[0] || o[1] === l[0])) shared++; }
+        if (shared !== 1) continue;
+        // 并块：从 u 起沿 B 走到 v（不重复 u、v），再沿 A 从 v 走回 u
+        const m = [A[xa]];
+        for (let i = 2; i < B.length; i++) m.push(B[(xb + i) % B.length]);
+        m.push(A[(xa + 1) % A.length]);
+        for (let i = 2; i < A.length; i++) m.push(A[(xa + i) % A.length]);
+        if (new Set(m).size !== m.length || !isConvexIdx(P, m, eps)) continue;
+        pieces[l[0]] = m; pieces.splice(l[1], 1); merged = true; break;
+      }
+      if (!merged) break;
+    }
+    return pieces;
+  }
+  // 简单多边形 → { pieces: 凸块（逆时针顶点表）, diagonals: 内部对角线（被两块共用的边，[a, b]）, index: 每块的顶点下标环 }
+  function convexPieces(P) {
+    const bb = bboxOf([P]), eps = 1e-9 * Math.max(1, (bb[2] - bb[0]) * (bb[3] - bb[1]));
+    const index = mergeTris(P, triangulate(P), eps);
+    const pieces = index.map(pc => pc.map(i => P[i].slice()));
+    const cnt = new Map();
+    index.forEach(pc => { for (let x = 0; x < pc.length; x++) { const key = ekey(pc[x], pc[(x + 1) % pc.length]); cnt.set(key, (cnt.get(key) || 0) + 1); } });
+    const diagonals = [];
+    for (const [key, c] of cnt) if (c === 2) { const [u, v] = key.split('_').map(Number); diagonals.push([P[u].slice(), P[v].slice()]); }
+    return { pieces, diagonals, index };
+  }
+  function inPieces(x, y, pieces, eps) {   // 点落在某一块里（贴着块的边也算）
+    for (const Q of pieces) {
+      let ok = true;
+      for (let i = 0; i < Q.length && ok; i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < -eps) ok = false; }
+      if (ok) return true;
+    }
+    return false;
+  }
+  function distToRing(x, y, ring) {   // 到一条闭合折线的最近距离
+    let m = Infinity;
+    for (let i = 0; i < ring.length; i++) { const d = segDist([x, y], ring[i], ring[(i + 1) % ring.length])[0]; if (d < m) m = d; }
+    return m;
+  }
   function unit(a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1e-9; return [dx / L, dy / L]; }
   function ekey(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
   function segDist(p, a, b) {
@@ -1834,10 +1936,22 @@ html:not(.js) #ctl {display: none}
     }
     return best;
   }
-  // 从洞里的点 c 朝单位方向 (dx,dy) 走到洞边多远：每个圆在射线上是一段区间，把从 c 出发连得上的区间并起来，取最远端
+  // 从洞里的点 c 朝单位方向 (dx,dy) 走到洞边多远：圆在射线上是一段区间；多边形的每个凸块在射线上也是一段区间（按块的每条边裁半平面）。
+  // 把从 c 出发连得上的区间并起来，取最远端
   function rayHole(c, dx, dy, shape) {
     const iv = [];
-    for (const o of shape.circles) {
+    if (shape.poly) {
+      for (const Q of shape.pieces) {
+        let lo = 0, hi = BIG, ok = true;
+        for (let i = 0; i < Q.length && ok; i++) {
+          const a = Q[i], b = Q[(i + 1) % Q.length], ex = b[0] - a[0], ey = b[1] - a[1];
+          const f0 = ex * (c[1] - a[1]) - ey * (c[0] - a[0]), k = ex * dy - ey * dx;
+          if (Math.abs(k) < 1e-12) { if (f0 < -1e-9) ok = false; }
+          else { const t = -f0 / k; if (k > 0) { if (t > lo) lo = t; } else if (t < hi) hi = t; }
+        }
+        if (ok && hi >= lo) iv.push([lo, hi]);
+      }
+    } else for (const o of shape.circles) {
       const fx = c[0] - o.c[0], fy = c[1] - o.c[1], b = fx * dx + fy * dy, q = fx * fx + fy * fy - o.r * o.r, disc = b * b - q;
       if (disc < 0) continue;
       const s = Math.sqrt(disc); iv.push([-b - s, -b + s]);
@@ -1892,7 +2006,7 @@ html:not(.js) #ctl {display: none}
   const P = p => f1(p[0]) + ',' + f1(p[1]);
 
   // ---------- 洞形：圆并集 → 互不重叠的凸块 ----------
-  function makeShape(circles, seg) {
+  function makeShapeFromCircles(circles, seg) {
     seg = seg || 96;
     const cs = circles.map(c => ({ c: [c[0], c[1]], r: c[2] }));
     let x0 = BIG, y0 = BIG, x1 = -BIG, y1 = -BIG;
@@ -1906,7 +2020,7 @@ html:not(.js) #ctl {display: none}
       if (poly.length >= 3 && Math.abs(signedArea(poly)) > 0.5) pieces.push(poly);
     }
     const shape = {
-      circles: cs, pieces, bbox: [x0, y0, x1, y1],
+      circles: cs, pieces, bbox: [x0, y0, x1, y1], spec: { circles: circles.map(c => [c[0], c[1], c[2]]), seg: seg }, d: shapePath(circles),
       // margin>0：离洞边至少 margin 才算在里面
       inHole(x, y, margin) {
         const m = margin || 0;
@@ -1937,7 +2051,59 @@ html:not(.js) #ctl {display: none}
     };
     return shape;
   }
-  function scaleShape(shape, K) { return makeShape(shape.circles.map(o => [o.c[0] * K, o.c[1] * K, o.r * K])); }
+  // ---------- 洞形：简单多边形 → 互不重叠的凸块（Hertel–Mehlhorn） ----------
+  // 凸块和圆并集那边的块一样用：细胞逐块裁、射线逐块取区间、点在块里就算在洞里。
+  // 多出来的两样：inHole 的「离洞边至少 margin」要逐条边量（圆那边量到圆心就行）；切块线是凸块的内部对角线。
+  function polyPath(P) { return 'M' + P.map(p => f1(p[0]) + ',' + f1(p[1])).join(' L') + ' Z'; }
+  function makeShapeFromPoly(poly) {
+    let ring = poly.map(p => [p[0], p[1]]);
+    if (signedArea(ring) < 0) ring.reverse();          // 耳切按逆时针（叉积为正）找耳朵
+    const bb = bboxOf([ring]);
+    const cp = convexPieces(ring);
+    const pieces = cp.pieces, diagonals = cp.diagonals;
+    const shape = {
+      poly: ring, pieces, diagonals, bbox: bb, spec: { poly: ring.map(p => [p[0], p[1]]) }, d: polyPath(ring),
+      inHole(x, y, margin) {
+        const m = margin || 0;
+        if (!inPieces(x, y, pieces, 1e-9)) return false;
+        if (m > 0) {   // 离真洞边（不是切块线）至少 m：逐条边量，有一条边近于 m 就不算
+          for (let i = 0; i < ring.length; i++) {
+            const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+            let t = L2 < 1e-12 ? 0 : ((x - a[0]) * dx + (y - a[1]) * dy) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const ex = x - a[0] - t * dx, ey = y - a[1] - t * dy;
+            if (ex * ex + ey * ey < m * m) return false;
+          }
+        }
+        return true;
+      },
+      // 真正贴在洞形外沿上的点（离某条洞边不超过 eps）；切块线上的不算
+      onBoundary(p, eps) { return distToRing(p[0], p[1], ring) <= eps; },
+      // 落在我的切块线（凸块的内部对角线）上、且不在真洞边上的点
+      onCut(p, eps) {
+        if (distToRing(p[0], p[1], ring) <= eps) return false;
+        for (const d of diagonals) if (segDist(p, d[0], d[1])[0] <= eps) return true;
+        return false;
+      },
+    };
+    return shape;
+  }
+  // spec: { circles:[[cx,cy,r],...], seg? } 或 { poly:[[x,y],...] }（shapes.json 的一扇窗去掉 name 就能当 spec）
+  function makeShape(spec) { return spec.poly ? makeShapeFromPoly(spec.poly) : makeShapeFromCircles(spec.circles, spec.seg); }
+  function scaleSpec(spec, K) {
+    return spec.poly ? { poly: spec.poly.map(p => [p[0] * K, p[1] * K]) } : { circles: spec.circles.map(c => [c[0] * K, c[1] * K, c[2] * K]), seg: spec.seg };
+  }
+  function shapeD(spec) { return spec.poly ? polyPath(spec.poly) : shapePath(spec.circles); }   // 洞形的描边路径（墙上的框用）
+  function specBBox(spec) {
+    if (spec.poly) return bboxOf([spec.poly]);
+    let x0 = BIG, y0 = BIG, x1 = -BIG, y1 = -BIG;
+    for (const c of spec.circles) { x0 = Math.min(x0, c[0] - c[2]); y0 = Math.min(y0, c[1] - c[2]); x1 = Math.max(x1, c[0] + c[2]); y1 = Math.max(y1, c[1] + c[2]); }
+    return [x0, y0, x1, y1];
+  }
+  function polyAreaOf(spec) {   // 洞形的面积（撒点的数目按面积摊）
+    if (!spec.poly) { let s = 0; for (const c of spec.circles) s += Math.PI * c[2] * c[2]; return s; }   // 圆并集的粗算（重叠处会多算，够用）
+    let a = 0; for (let i = 0; i < spec.poly.length; i++) { const p = spec.poly[i], q = spec.poly[(i + 1) % spec.poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    return Math.abs(a) / 2;
+  }
 
   // ---------- 撒点 ----------
   function sampleSites(shape, n, rng, heavyEvery, heavyScale) {
@@ -2165,7 +2331,7 @@ html:not(.js) #ctl {display: none}
     LW = opt.lw === undefined ? 1 : opt.lw;   // 线宽倍数（回廊里窗小，线按比例会太细，用它加粗）
     const rng = makeRng(opt.seed === undefined ? 1 : opt.seed);
     const pal = palette(opt.palette);
-    const shape = scaleShape(makeShape(spec.circles, spec.seg), K);
+    const shape = makeShape(scaleSpec(spec, K));
     const n = opt.n || 200;
     const { pts: sites, heavy } = sampleSites(shape, n, rng, opt.heavyEvery, opt.heavyScale);
     const pad = 0.5 * (shape.bbox[2] - shape.bbox[0]);
@@ -2279,7 +2445,7 @@ html:not(.js) #ctl {display: none}
     cells.forEach((c, ci) => { if (!c) return; if (role[ci] === null) role[ci] = c.heavy ? 'bud' : 'petal'; });
     // 画
     const svg = [];
-    svg.push(`<path d="${shapePath(spec.circles)}" transform="scale(${K})" fill="${pal.bg}"/>`);
+    svg.push(`<path d="${shapeD(spec)}" transform="scale(${K})" fill="${pal.bg}"/>`);   // 洞形描边：圆洞走圆弧，多边形洞走折线
     if (!opt.bare) { svg.push('<g class="lgCells">'); for (const c of cells) { if (!c) continue; for (const loop of c.loops) svg.push(`<polygon points="${loop.map(v => P(vid.xy[v])).join(' ')}" fill="${pal.cellFill}" stroke="${pal.cellLine}" stroke-width="${f1(0.4 * K * LW)}"/>`); } svg.push('</g>'); }
     const counts = {};
     svg.push('<g class="lgPlants">');
@@ -2438,18 +2604,19 @@ html:not(.js) #ctl {display: none}
     return petals;
   }
 
-  return { grow, makeShape, palette, BASE, PALETTES, shapePath };
+  return { grow, makeShape, scaleSpec, shapeD, specBBox, polyAreaOf, palette, BASE, PALETTES, shapePath, polyPath, convexPieces };
 });
 
 </script>
 <script>
 /* corridor_live.js — 活回廊。
-   回廊页加载完后，和生长机重合的六扇花窗（月洞 / 海棠 / 葫芦 / 桃 / 梅花 / 双环）各按种子当场长一遍，
-   贴着洞形盖在静态花砖上；「再长一廊」整面墙一起重新撒种（空格键也行）。
+   回廊页加载完后，十六扇花窗各按种子当场长一遍，贴着洞形盖在静态花砖上；「再长一廊」整面墙一起重新撒种（空格键也行）。
+   洞形分两种：圆并集的（月洞 / 海棠 / 葫芦 / 梅花 / 双环）给 circles；多边形的（其余十一扇，曲线采成折线）给 poly，
+   两种都由 build_corridor.py 按 hole_outline.py 的 shapes.json 拼成 LIVE 表塞进占位处——和墙上画框、裁剪是同一套定义。
    长的次序沿墙从第一扇排到最后一扇：像人沿着回廊走过去，窗里的花一路开出来。
    系统设了「减少动态效果」就不放动画，直接给成窗；脚本没跑起来，就还是原来那面静态墙，什么也不丢。
    窗下那组静态花砖原样留着：长出来的那层连同自己的底色一起盖上去（底色先淡入，静态花砖就化进新窗里）。
-   网址带 #s=种子 的话，六扇窗都由这个种子派生，刷新多少次都是这一廊；不带就每回重新撒种。
+   网址带 #s=种子 的话，十六扇窗都由这个种子派生，刷新多少次都是这一廊；不带就每回重新撒种。
    点一扇活窗进到活窗页，带上这扇窗的洞形、设色和种子——进去看到的就是墙上这一扇，放大了的。 */
 (function () {
   'use strict';
@@ -2457,21 +2624,16 @@ html:not(.js) #ctl {display: none}
   if (!G || !wall) return;
   document.documentElement.classList.add('js');
 
-  var TAU = Math.PI * 2, K = 1, LW = 1.6, STEP = 240;   // K=1：设计单位就是墙上的像素；线按比例会太细，用 LW 加粗
+  var K = 1, LW = 1.6, STEP = 160;   // K=1：设计单位就是墙上的像素；线按比例会太细，用 LW 加粗；STEP：相邻两扇错开多久开始长
   var GROW = wall.getAttribute('data-grow') || '';        // 点活窗「进去看这一扇」去哪儿：活窗页（小屋里那份换成站内路径）
-  var MEI = [0, 1, 2, 3, 4].map(function (i) { return [+(52 * Math.sin(TAU * i / 5)).toFixed(1), +(-52 * Math.cos(TAU * i / 5)).toFixed(1), 60]; });
-  // 六扇活窗：k 是窗在墙上的序号（和 build_corridor.py 的 WINS 对得上），circles 是生长机认的圆并集。
-  // 桃在墙上是贝塞尔画的，生长机只认圆并集，这里给它一组「盖得住」整只桃的圆（宁可盖出界，裁剪时洞形会切掉）。
-  var LIVE = [
-    { k: 0, w: 'yue',     p: 'night',  circles: [[0, 0, 140]] },
-    { k: 1, w: 'haitang', p: 'meadow', circles: [[0, -62, 94], [0, 62, 94], [-62, 0, 94], [62, 0, 94]] },
-    { k: 3, w: 'hulu',    p: 'autumn', circles: [[0, -80, 46], [0, -34, 40], [0, 16, 86]] },
-    { k: 5, w: 'tao',     p: 'meadow', circles: [[44, -66, 68], [-44, -66, 68], [0, 6, 100], [0, 100, 40], [0, 120, 20]] },
-    { k: 8, w: 'mei',     p: 'night',  circles: MEI },
-    { k: 9, w: 'liang',   p: 'meadow', circles: [[-52, 0, 70], [52, 0, 70]] },
-  ];
+  // 十六扇活窗的表：k 是窗在墙上的序号（和 build_corridor.py 的 WINS 对得上），p 是这扇窗花砖的配色，
+  // spec 是生长机认的洞形（圆并集给 { circles }，多边形给 { poly }）。这张表由 build_corridor.py 按 shapes.json 拼好，
+  // 原样塞在下面那个占位注释处：洞形和墙上画框、裁剪用的是同一套定义，长出来的花叶才贴得住每一扇的边。
+  var LIVE = [{"k":0,"w":"yue","p":"night","circles":[[0,0,140]]},{"k":1,"w":"haitang","p":"meadow","circles":[[0,-62,94],[0,62,94],[-62,0,94],[62,0,94]]},{"k":2,"w":"shan","p":"qinghua","poly":[[0.0,45.0],[-112.6,-20.0],[-115.846,-25.981],[-118.774,-32.124],[-121.377,-38.412],[-123.647,-44.827],[-125.578,-51.353],[-127.165,-57.97],[-128.404,-64.662],[-129.291,-71.409],[-129.823,-78.193],[-130.0,-84.996],[-129.821,-91.799],[-129.285,-98.583],[-128.396,-105.33],[-127.155,-112.021],[-125.565,-118.638],[-123.631,-125.162],[-121.359,-131.577],[-118.753,-137.864],[-115.823,-144.005],[-112.575,-149.986],[-109.019,-155.787],[-105.163,-161.395],[-101.02,-166.794],[-96.6,-171.968],[-91.915,-176.904],[-86.978,-181.588],[-81.803,-186.007],[-76.404,-190.149],[-70.795,-194.003],[-64.993,-197.559],[-59.012,-200.805],[-52.87,-203.735],[-46.582,-206.339],[-40.167,-208.61],[-33.642,-210.543],[-27.025,-212.131],[-20.334,-213.371],[-13.587,-214.259],[-6.803,-214.793],[-0.0,-214.971],[6.803,-214.793],[13.587,-214.259],[20.334,-213.371],[27.025,-212.131],[33.642,-210.543],[40.167,-208.61],[46.582,-206.339],[52.87,-203.735],[59.012,-200.805],[64.993,-197.559],[70.795,-194.003],[76.404,-190.149],[81.803,-186.007],[86.978,-181.588],[91.915,-176.904],[96.6,-171.968],[101.02,-166.794],[105.163,-161.395],[109.019,-155.787],[112.575,-149.986],[115.823,-144.005],[118.753,-137.864],[121.359,-131.577],[123.631,-125.162],[125.565,-118.638],[127.155,-112.021],[128.396,-105.33],[129.285,-98.583],[129.821,-91.799],[130.0,-84.996],[129.823,-78.193],[129.291,-71.409],[128.404,-64.662],[127.165,-57.97],[125.578,-51.353],[123.647,-44.827],[121.377,-38.412],[118.774,-32.124],[115.846,-25.981],[112.6,-20.0]]},{"k":3,"w":"hulu","p":"autumn","circles":[[0,-80,46],[0,-34,40],[0,16,86]]},{"k":4,"w":"liufang","p":"night","poly":[[0.0,-92.0],[79.7,-46.0],[79.7,46.0],[0.0,92.0],[-79.7,46.0],[-79.7,-46.0]]},{"k":5,"w":"tao","p":"meadow","poly":[[0.0,-92.0],[2.092,-96.114],[4.358,-99.953],[6.785,-103.512],[9.361,-106.787],[12.072,-109.774],[14.906,-112.469],[17.849,-114.866],[20.889,-116.963],[24.012,-118.754],[27.205,-120.235],[30.455,-121.402],[33.75,-122.25],[37.076,-122.775],[40.42,-122.973],[43.77,-122.84],[47.111,-122.37],[50.432,-121.561],[53.719,-120.406],[56.959,-118.903],[60.139,-117.046],[63.246,-114.832],[66.267,-112.256],[69.19,-109.313],[72.0,-106.0],[75.126,-101.699],[78.008,-97.303],[80.652,-92.82],[83.065,-88.259],[85.252,-83.629],[87.219,-78.938],[88.972,-74.194],[90.519,-69.407],[91.863,-64.586],[93.013,-59.738],[93.973,-54.874],[94.75,-50.0],[95.35,-45.126],[95.779,-40.262],[96.043,-35.414],[96.148,-30.593],[96.101,-25.806],[95.906,-21.062],[95.571,-16.371],[95.102,-11.741],[94.504,-7.18],[93.784,-2.697],[92.947,1.699],[92.0,6.0],[90.626,12.987],[89.006,19.941],[87.145,26.848],[85.046,33.694],[82.715,40.468],[80.156,47.156],[77.373,53.745],[74.37,60.222],[71.152,66.574],[67.723,72.788],[64.088,78.851],[60.25,84.75],[56.214,90.472],[51.985,96.003],[47.566,101.332],[42.963,106.444],[38.179,111.328],[33.219,115.969],[28.087,120.355],[22.787,124.472],[17.324,128.309],[11.703,131.851],[5.926,135.086],[0.0,138.0],[-5.926,135.086],[-11.703,131.851],[-17.324,128.309],[-22.787,124.472],[-28.087,120.355],[-33.219,115.969],[-38.179,111.328],[-42.963,106.444],[-47.566,101.332],[-51.985,96.003],[-56.214,90.472],[-60.25,84.75],[-64.088,78.851],[-67.723,72.788],[-71.152,66.574],[-74.37,60.222],[-77.373,53.745],[-80.156,47.156],[-82.715,40.468],[-85.046,33.694],[-87.145,26.848],[-89.006,19.941],[-90.626,12.987],[-92.0,6.0],[-92.947,1.699],[-93.784,-2.697],[-94.504,-7.18],[-95.102,-11.741],[-95.571,-16.371],[-95.906,-21.062],[-96.101,-25.806],[-96.148,-30.593],[-96.043,-35.414],[-95.779,-40.262],[-95.35,-45.126],[-94.75,-50.0],[-93.973,-54.874],[-93.013,-59.738],[-91.863,-64.586],[-90.519,-69.407],[-88.972,-74.194],[-87.219,-78.938],[-85.252,-83.629],[-83.065,-88.259],[-80.652,-92.82],[-78.008,-97.303],[-75.126,-101.699],[-72.0,-106.0],[-69.19,-109.313],[-66.267,-112.256],[-63.246,-114.832],[-60.139,-117.046],[-56.959,-118.903],[-53.719,-120.406],[-50.432,-121.561],[-47.111,-122.37],[-43.77,-122.84],[-40.42,-122.973],[-37.076,-122.775],[-33.75,-122.25],[-30.455,-121.402],[-27.205,-120.235],[-24.012,-118.754],[-20.889,-116.963],[-17.849,-114.866],[-14.906,-112.469],[-12.072,-109.774],[-9.361,-106.787],[-6.785,-103.512],[-4.358,-99.953],[-2.092,-96.114]]},{"k":6,"w":"ping","p":"qinghua","poly":[[22.0,-43.601],[26.358,-42.118],[31.38,-39.997],[36.268,-37.512],[41.0,-34.674],[45.557,-31.495],[49.918,-27.989],[54.066,-24.169],[57.983,-20.054],[61.651,-15.66],[65.055,-11.006],[68.181,-6.112],[71.014,-1.0],[73.544,4.309],[75.758,9.793],[77.648,15.428],[79.206,21.189],[80.424,27.052],[81.298,32.992],[81.824,38.983],[82.0,45.0],[81.824,51.017],[81.298,57.008],[80.424,62.948],[79.206,68.811],[77.648,74.572],[75.758,80.207],[73.544,85.691],[71.014,91.0],[68.181,96.112],[65.055,101.006],[61.651,105.66],[57.983,110.054],[54.066,114.169],[49.918,117.989],[45.557,121.495],[41.0,124.674],[36.268,127.512],[31.38,129.997],[26.358,132.118],[21.223,133.865],[15.997,135.232],[10.703,136.213],[5.363,136.803],[0.0,137.0],[-5.363,136.803],[-10.703,136.213],[-15.997,135.232],[-21.223,133.865],[-26.358,132.118],[-31.38,129.997],[-36.268,127.512],[-41.0,124.674],[-45.557,121.495],[-49.918,117.989],[-54.066,114.169],[-57.983,110.054],[-61.651,105.66],[-65.055,101.006],[-68.181,96.112],[-71.014,91.0],[-73.544,85.691],[-75.758,80.207],[-77.648,74.572],[-79.206,68.811],[-80.424,62.948],[-81.298,57.008],[-81.824,51.017],[-82.0,45.0],[-81.824,38.983],[-81.298,32.992],[-80.424,27.052],[-79.206,21.189],[-77.648,15.428],[-75.758,9.793],[-73.544,4.309],[-71.014,-1.0],[-68.181,-6.112],[-65.055,-11.006],[-61.651,-15.66],[-57.983,-20.054],[-54.066,-24.169],[-49.918,-27.989],[-45.557,-31.495],[-41.0,-34.674],[-36.268,-37.512],[-31.38,-39.997],[-26.358,-42.118],[-22.0,-43.601],[-22.0,-108.015],[-27.0,-108.0],[-28.294,-108.17],[-29.5,-108.67],[-30.536,-109.464],[-31.33,-110.5],[-31.83,-111.706],[-32.0,-123.0],[-31.83,-124.294],[-31.33,-125.5],[-30.536,-126.536],[-29.5,-127.33],[-28.294,-127.83],[27.0,-128.0],[28.294,-127.83],[29.5,-127.33],[30.536,-126.536],[31.33,-125.5],[31.83,-124.294],[32.0,-113.0],[31.83,-111.706],[31.33,-110.5],[30.536,-109.464],[29.5,-108.67],[28.294,-108.17],[22.0,-108.151]]},{"k":7,"w":"binglie","p":"autumn","poly":[[-110.0,-40.0],[-50.0,-110.0],[40.0,-105.0],[105.0,-35.0],[95.0,60.0],[20.0,112.0],[-70.0,100.0],[-118.0,30.0]]},{"k":8,"w":"mei","p":"night","circles":[[0.0,-52.0,60],[49.5,-16.1,60],[30.6,42.1,60],[-30.6,42.1,60],[-49.5,-16.1,60]]},{"k":9,"w":"liang","p":"meadow","circles":[[-52,0,70],[52,0,70]]},{"k":10,"w":"shutiao","p":"qinghua","poly":[[-60.0,-138.0],[-59.591,-141.106],[-58.392,-144.0],[-56.485,-146.485],[-54.0,-148.392],[-51.106,-149.591],[48.0,-150.0],[51.106,-149.591],[54.0,-148.392],[56.485,-146.485],[58.392,-144.0],[59.591,-141.106],[60.0,138.0],[59.591,141.106],[58.392,144.0],[56.485,146.485],[54.0,148.392],[51.106,149.591],[-48.0,150.0],[-51.106,149.591],[-54.0,148.392],[-56.485,146.485],[-58.392,144.0],[-59.591,141.106]]},{"k":11,"w":"bajiao","p":"autumn","poly":[[25.8,-62.2],[62.2,-62.2],[62.2,-25.8],[88.0,0.0],[62.2,25.8],[62.2,62.2],[25.8,62.2],[0.0,88.0],[-25.8,62.2],[-62.2,62.2],[-62.2,25.8],[-88.0,0.0],[-62.2,-25.8],[-62.2,-62.2],[-25.8,-62.2],[0.0,-88.0]]},{"k":12,"w":"xinyue","p":"night","poly":[[124.1,142.4],[111.4,149.2],[98.1,154.8],[84.3,159.2],[70.3,162.4],[56.0,164.3],[41.5,165.0],[27.1,164.4],[12.8,162.6],[-1.3,159.5],[-15.1,155.2],[-28.4,149.7],[-41.2,143.1],[-53.4,135.4],[-64.9,126.6],[-75.6,116.9],[-85.3,106.3],[-94.1,94.9],[-101.9,82.7],[-108.6,69.9],[-114.1,56.6],[-118.5,42.8],[-121.6,28.7],[-123.5,14.4],[-124.1,0.0],[-123.5,-14.4],[-121.6,-28.7],[-118.5,-42.8],[-114.1,-56.6],[-108.6,-69.9],[-101.9,-82.7],[-94.1,-94.9],[-85.3,-106.3],[-75.6,-116.9],[-64.9,-126.6],[-53.4,-135.4],[-41.2,-143.1],[-28.4,-149.7],[-15.1,-155.2],[-1.3,-159.5],[12.8,-162.6],[27.1,-164.4],[41.5,-165.0],[56.0,-164.3],[70.3,-162.4],[84.3,-159.2],[98.1,-154.8],[111.4,-149.2],[124.1,-142.4],[109.7,-145.1],[95.1,-146.3],[80.5,-146.0],[66.0,-144.2],[51.7,-141.0],[37.8,-136.4],[24.4,-130.5],[11.7,-123.2],[-0.2,-114.7],[-11.2,-105.0],[-21.2,-94.3],[-30.0,-82.7],[-37.7,-70.2],[-44.1,-57.0],[-49.1,-43.3],[-52.7,-29.1],[-54.9,-14.6],[-55.6,0.0],[-54.9,14.6],[-52.7,29.1],[-49.1,43.3],[-44.1,57.0],[-37.7,70.2],[-30.0,82.7],[-21.2,94.3],[-11.2,105.0],[-0.2,114.7],[11.7,123.2],[24.4,130.5],[37.8,136.4],[51.7,141.0],[66.0,144.2],[80.5,146.0],[95.1,146.3],[109.7,145.1]]},{"k":13,"w":"yu","p":"meadow","poly":[[101.3,41.6],[91.9,49.9],[81.0,57.4],[68.6,64.2],[54.9,70.0],[40.1,74.9],[24.4,78.7],[8.0,81.3],[-8.7,82.9],[-25.7,83.2],[-42.6,82.4],[-59.2,80.4],[-75.3,77.3],[-90.7,73.1],[-105.1,67.8],[-118.3,61.6],[-130.1,54.5],[-140.5,46.7],[-149.1,38.1],[-156.0,29.1],[-161.0,19.6],[-164.0,9.9],[-165.0,0.0],[-164.0,-9.9],[-161.0,-19.6],[-156.0,-29.1],[-149.1,-38.1],[-140.5,-46.7],[-130.1,-54.5],[-118.3,-61.6],[-105.1,-67.8],[-90.7,-73.1],[-75.3,-77.3],[-59.2,-80.4],[-42.6,-82.4],[-25.7,-83.2],[-8.7,-82.9],[8.0,-81.3],[24.4,-78.7],[40.1,-74.9],[54.9,-70.0],[68.6,-64.2],[81.0,-57.4],[91.9,-49.9],[101.3,-41.6],[165.0,-56.5],[137.1,0.0],[165.0,56.5]]},{"k":14,"w":"mao","p":"qinghua","poly":[[-129.4,-165.0],[-37.5,-82.8],[0.0,-74.4],[37.5,-82.8],[129.4,-165.0],[108.9,-51.5],[117.1,-44.2],[124.6,-36.4],[131.3,-28.1],[137.2,-19.4],[142.3,-10.4],[146.5,-1.0],[149.7,8.6],[152.1,18.3],[153.5,28.2],[154.0,38.2],[153.5,48.1],[152.1,58.0],[149.7,67.8],[146.5,77.4],[142.3,86.7],[137.2,95.8],[131.3,104.4],[124.6,112.7],[117.1,120.5],[108.9,127.9],[100.0,134.6],[90.5,140.8],[80.5,146.3],[69.9,151.2],[58.9,155.3],[47.6,158.8],[36.0,161.5],[24.1,163.4],[12.1,164.6],[0.0,165.0],[-12.1,164.6],[-24.1,163.4],[-36.0,161.5],[-47.6,158.8],[-58.9,155.3],[-69.9,151.2],[-80.5,146.3],[-90.5,140.8],[-100.0,134.6],[-108.9,127.9],[-117.1,120.5],[-124.6,112.7],[-131.3,104.4],[-137.2,95.8],[-142.3,86.7],[-146.5,77.4],[-149.7,67.8],[-152.1,58.0],[-153.5,48.1],[-154.0,38.2],[-153.5,28.2],[-152.1,18.3],[-149.7,8.6],[-146.5,-1.0],[-142.3,-10.4],[-137.2,-19.4],[-131.3,-28.1],[-124.6,-36.4],[-117.1,-44.2]]},{"k":15,"w":"xin","p":"autumn","poly":[[0.0,149.1],[-126.9,22.2],[-165.0,-41.2],[-163.7,-104.7],[-126.9,-142.8],[-76.2,-149.1],[-31.7,-123.8],[0.0,-73.0],[31.7,-123.8],[76.2,-149.1],[126.9,-142.8],[163.7,-104.7],[165.0,-41.2],[126.9,22.2]]}];
 
-  // 洞形面积：2 格网格数一数，按面积定锚点数（海棠 = 200，和活窗页一个口径）
+  // 洞形面积：2 格网格数一数，按面积定锚点数（海棠 = 200）。这段和活窗页（grow_page.tmpl.html）是同一套算法、
+  // 两页各算各的：圆并集的窗照旧数格子（老的六扇疏密不变），多边形的窗按鞋带面积（生长机的 polyAreaOf）。
+  // 口径一样，墙上这一扇和点进去看到的那一扇点数才相同。
   function areaOf(cs) {
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, i, x, y, k, hit, n = 0, g = 2;
     for (i = 0; i < cs.length; i++) { x0 = Math.min(x0, cs[i][0] - cs[i][2]); y0 = Math.min(y0, cs[i][1] - cs[i][2]); x1 = Math.max(x1, cs[i][0] + cs[i][2]); y1 = Math.max(y1, cs[i][1] + cs[i][2]); }
@@ -2482,8 +2644,12 @@ html:not(.js) #ctl {display: none}
     }
     return n * g * g;
   }
-  var A0 = areaOf(LIVE[1].circles);
-  LIVE.forEach(function (L) { L.n = Math.max(50, Math.round(areaOf(L.circles) / A0 * 200)); });
+  // 生长机认的 spec：圆并集给 { circles }，多边形给 { poly }（活窗页也是这样从洞形表里取的）
+  function specOf(L) { return L.poly ? { poly: L.poly } : { circles: L.circles }; }
+  function areaOfSpec(sp) { return sp.poly ? G.polyAreaOf(sp) : areaOf(sp.circles); }
+  var A0 = 0;
+  LIVE.forEach(function (L) { if (L.w === 'haitang') A0 = areaOfSpec(specOf(L)); });
+  LIVE.forEach(function (L) { L.n = Math.max(50, Math.round(areaOfSpec(specOf(L)) / A0 * 200)); });
 
   var st = document.getElementById('st'), pin = document.getElementById('pin'), hint = document.getElementById('hint');
   var timers = [], base = null;
@@ -2492,7 +2658,7 @@ html:not(.js) #ctl {display: none}
   var cur = { s: readState() };
   function writeState() { history.replaceState(null, '', cur.s === null ? '#' : '#s=' + cur.s); }
   function randSeed() { return ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) % 1000000; }
-  // 一廊的种子派生出六扇窗各自的种子：换一廊六扇全换，固定一廊六扇都不变
+  // 一廊的种子派生出十六扇窗各自的种子：换一廊十六扇全换，固定一廊十六扇都不变
   function seedOf(k) {
     var h = Math.imul((base ^ Math.imul(k + 1, 0x9E3779B1)) >>> 0, 0x85EBCA6B) >>> 0;
     h ^= h >>> 15; h = Math.imul(h, 0x27D4EB2F) >>> 0; h ^= h >>> 13;
@@ -2540,7 +2706,7 @@ html:not(.js) #ctl {display: none}
     var el = document.getElementById('live' + L.k);
     if (!el) return null;
     var seed = seedOf(L.k);
-    var r = G.grow({ circles: L.circles }, { seed: seed, n: L.n, palette: L.p, K: K, lw: LW });
+    var r = G.grow(specOf(L), { seed: seed, n: L.n, palette: L.p, K: K, lw: LW });
     el.innerHTML = '<g transform="translate(' + el.getAttribute('data-cx') + ' ' + el.getAttribute('data-cy') + ')">' + r.svg + '</g>';
     L.seed = seed; L.stats = r.stats;
     var a = el.parentNode;
@@ -2556,7 +2722,7 @@ html:not(.js) #ctl {display: none}
       if (quiet) { animateGrowth(growOne(L)); return; }
       timers.push(setTimeout(function () { animateGrowth(growOne(L)); }, i * STEP));
     });
-    st.textContent = '六扇活窗 · 种子 ' + base + (cur.s === null ? '' : ' · 已固定');
+    st.textContent = '十六扇活窗 · 种子 ' + base + (cur.s === null ? '' : ' · 已固定');
     pin.href = '#s=' + base;
     if (hint) hint.textContent = '← 移步 → 换景 · 空格键再长一廊';
   }
