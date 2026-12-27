@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>龙腹藏龙 · Dragon in a Dragon</title>
+<style>
+ body{margin:0;background:#0b0e14;color:#cfd6e4;font-family:system-ui,-apple-system,"PingFang SC","Helvetica Neue",sans-serif;}
+ #wrap{display:flex;height:100vh;}
+ #side{flex:none;width:360px;padding:22px 20px;box-sizing:border-box;border-right:1px solid #1d2433;overflow:auto;}
+ h1{font-size:26px;margin:0 0 8px;color:#e8eef8;letter-spacing:3px;}
+ .sub{font-size:13px;color:#8b96ab;line-height:1.7;margin-bottom:14px;}
+ label{display:block;font-size:13px;color:#9fb0c8;margin-top:16px;}
+ input[type=range]{flex:1;min-width:0;accent-color:#7c8ff0;}
+ .row{display:flex;align-items:center;gap:10px;}
+ .val{color:#e8eef8;font-variant-numeric:tabular-nums;flex:none;white-space:nowrap;margin-left:8px;text-align:right;font-size:13px;}
+ #legend{margin-top:14px;font-size:12px;line-height:1.6;}
+ .lr{display:flex;align-items:center;gap:6px;padding:2px 4px;border-radius:4px;cursor:pointer;color:#9fb0c8;}
+ .lr:hover{background:#151c2b;}
+ .lr.on{background:#1a2540;color:#e8eef8;}
+ .sw{display:inline-block;width:18px;height:3px;border-radius:2px;flex:none;}
+ .lr .t{flex:1;}
+ .note{font-size:12px;color:#6f7c92;line-height:1.7;margin-top:16px;}
+ button{background:#1b2a44;color:#dfe7f5;border:1px solid #2d4470;border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:10px;}
+ button:hover{background:#23365a;}
+ canvas{display:block;flex:1;min-width:0;min-height:0;}
+ sup{font-size:10px;}
+ @media (max-width:860px){
+  #wrap{flex-direction:column;}
+  #side{width:auto;max-height:48vh;padding:12px 14px;border-right:0;border-bottom:1px solid #1d2433;}
+  h1{font-size:19px;margin-bottom:4px;letter-spacing:2px;}
+  .sub{font-size:11px;margin-bottom:4px;line-height:1.5;}
+  label{margin-top:8px;font-size:12px;}
+  #legend{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+  .lr{padding:2px 6px;}
+  .lr .t{font-size:11px;}
+  .note{display:none;}
+ }
+</style>
+</head>
+<body>
+<p style="margin:0;padding:10px 14px;font:14px/1.6 system-ui,sans-serif"><a href="./" style="color:#5b6bbf;text-decoration:none">← 回到小屋 · Back to Kiki's place</a></p>
+
+<div id="wrap">
+<div id="side">
+ <h1>龙腹藏龙</h1>
+ <div class="sub">把一条 n 折龙曲线的顶点按顺序编号，只取编号能被 2<sup>k</sup> 整除的那些点、按顺序连起来——得到的仍然是一条龙曲线：折数变成 n−k，每深一层转 45°，每条边变长 2<sup>k/2</sup> 倍。折数少了，整体却几乎没缩小——每一条都和原来的龙差不多一样大：一条龙的身体里，藏着另一条折数更少、步子跨得更大的龙。而且每一层都从同一个顶点（0 号）出发。</div>
+ <label>折数 n（整条龙有 2<sup>n</sup>+1 个顶点）</label>
+ <div class="row"><input type="range" id="n" min="3" max="13" value="11"><span class="val" id="nv">11</span></div>
+ <label>单独看第 k 层（0 = 全部叠在一起）</label>
+ <div class="row"><input type="range" id="k" min="0" max="11" value="0"><span class="val" id="kv">全部</span></div>
+ <button id="grow">让这一层从头长出来</button>
+ <div id="legend"></div>
+ <div class="note">灰：整条龙。彩色：k=1 是每 2 个顶点取 1（红），k=2 每 4 个取 1（橙）……每层取到的点正好描出一条 n−k 折的小龙，起点全在同一个点上。点图例可以直接跳到那一层。</div>
+</div>
+<canvas id="cv"></canvas>
+</div>
+<script>
+const COLORS=['#ff4d4d','#ff9f43','#ffd93d','#6bcb77','#4dabf7','#5f3dc4','#e599f7','#f78fb3','#7fffd4','#ff6f91','#b8b8ff','#ffa94d','#63e6be','#9775fa'];
+function turns(n){let s=[1];for(let i=1;i<n;i++){s=s.concat([1],s.slice().reverse().map(t=>1-t));}return s;}
+function verts(n){const t=turns(n);let x=0,y=0,dx=1,dy=0;const v=[[0,0]];const N=1<<n;
+ for(let i=0;i<N;i++){x+=dx;y+=dy;v.push([x,y]);if(t[i]){const nx=dy,ny=-dx;dx=nx;dy=ny;}else{const nx=-dy,ny=dx;dx=nx;dy=ny;}}
+ return v;}
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const nEl=document.getElementById('n'),kEl=document.getElementById('k'),nv=document.getElementById('nv'),kv=document.getElementById('kv');
+const legend=document.getElementById('legend');
+let V=[],N=11,K=0,frac=1,anim=null;
+const dpr=()=>window.devicePixelRatio||1;
+function color(k){return COLORS[(k-1)%COLORS.length];}
+function build(){N=+nEl.value;V=verts(N);kEl.max=N;if(+kEl.value>N){kEl.value=0;}K=+kEl.value;
+ nv.textContent=N+(N<10?' 折 · '+(1<<N)+'+1 点':' 折 · '+(1<<N)+'+1 点');
+ kv.textContent=K===0?'全部':('k='+K+' · '+((N-K)?(N-K)+' 折小龙':'0 折 · 一条直线'));
+ let h='';for(let k=1;k<=N;k++){h+='<div class="lr'+(K===k?' on':'')+'" data-k="'+k+'"><span class="sw" style="background:'+color(k)+'"></span><span class="t">k='+k+' · 每 '+(1<<k)+' 个取 1 → '+((N-k)?(N-k)+' 折':'0 折 · 一条直线')+'</span></div>';}
+ legend.innerHTML=h;legend.querySelectorAll('.lr').forEach(e=>e.onclick=()=>{K=+e.dataset.k;kEl.value=K;build();});draw();}
+function fit(){let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const [x,y] of V){if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y;}
+ const W=cv.width,H=cv.height,p=36*dpr();const s=Math.min((W-2*p)/(c-a||1),(H-2*p)/(d-b||1));
+ const ox=(W-(c-a)*s)/2-a*s,oy=(H-(d-b)*s)/2+d*s;return [s,x=>ox+x*s,y=>oy-y*s];}
+function poly(pts,count){ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<count;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.stroke();}
+function draw(){if(!V.length)return;const D=dpr();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+ const [s,X,Y]=fit();ctx.lineJoin='round';ctx.lineCap='round';
+ const all=V.map(p=>[X(p[0]),Y(p[1])]);
+ ctx.shadowBlur=0;ctx.strokeStyle=K===0?'rgba(190,200,222,0.5)':'rgba(190,200,222,0.22)';ctx.lineWidth=(K===0?1.1:0.9)*D;poly(all,all.length);
+ const layers=K===0?Array.from({length:N},(_,i)=>i+1):[K];
+ const ease=1-Math.pow(1-frac,3);
+ for(const k of layers){const m=1<<k;const pts=[];for(let i=0;i<V.length;i+=m)pts.push([X(V[i][0]),Y(V[i][1])]);
+  const cnt=Math.max(2,Math.round(pts.length*ease));
+  ctx.strokeStyle=color(k);ctx.lineWidth=(K===0?(0.9+0.14*k):2.6)*D;ctx.shadowColor=color(k);ctx.shadowBlur=(K===0?2.5:12)*D;poly(pts,cnt);}
+ ctx.shadowBlur=0;ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(all[0][0],all[0][1],3.2*D,0,7);ctx.fill();
+ ctx.strokeStyle='rgba(255,255,255,0.7)';ctx.lineWidth=D;ctx.beginPath();ctx.arc(all[0][0],all[0][1],6*D,0,7);ctx.stroke();}
+function resize(){const r=cv.getBoundingClientRect();cv.width=Math.round(r.width*dpr());cv.height=Math.round(r.height*dpr());draw();}
+function grow(){if(anim)cancelAnimationFrame(anim);const t0=performance.now(),dur=1800;
+ const step=t=>{frac=Math.min(1,(t-t0)/dur);draw();if(frac<1)anim=requestAnimationFrame(step);else anim=null;};anim=requestAnimationFrame(step);}
+nEl.oninput=build;kEl.oninput=build;document.getElementById('grow').onclick=grow;
+window.addEventListener('resize',resize);
+resize();build();grow();
+</script>
+</body>
+</html>
