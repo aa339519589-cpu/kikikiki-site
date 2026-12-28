@@ -19,6 +19,7 @@
 <body>
 <h1>rAF 间隔直方图：每秒 107 下，到底是 120 掉了几帧，还是别的什么</h1>
 <p class="note">只统计「当前这一段被看着的时间」；切走再切回来会清零重数。屏幕：内置 Liquid Retina XDR（ProMotion，最高 120Hz）。</p>
+<p class="note"><label><input type="checkbox" id="spin"> 空转一个 setTimeout(0) 循环（学上一页探针的样子）</label> · 空转 <span id="spun">0</span> 次　<button id="clr">清零重数</button></p>
 <div id="sum">…</div>
 <div id="hist"></div>
 <div id="top"></div>
@@ -41,6 +42,14 @@
   var edges = [0, 2, 6, 7.3, 9.4, 12.5, 15.2, 18.2, 25, 30.5, 36.5, 100, 1000, Infinity];
   var labels = ['<2', '2–6', '6–7.3', '7.3–9.4 ←120Hz=8.33', '9.4–12.5', '12.5–15.2', '15.2–18.2 ←60Hz=16.67', '18.2–25', '25–30.5', '30.5–36.5 ←30Hz=33.3', '36.5–100', '100–1000', '>1000'];
   var hiddenAt = 0, hiddenCount = 0;
+  var spun = 0, spinning = false;
+  function spinLoop(){ if (!spinning) return; spun++; $('spun').textContent = spun; setTimeout(spinLoop, 0); }
+  $('spin').addEventListener('change', function(){
+    spinning = this.checked; reset();
+    $log.textContent += stamp() + '  空转 ' + (spinning ? '开' : '关') + '  本段清零重数\n';
+    if (spinning) spinLoop();
+  });
+  $('clr').addEventListener('click', function(){ reset(); $log.textContent += stamp() + '  手动清零重数\n'; });
 
   function reset(){
     n = 0; last = 0; deltas = []; perSec = []; segStart = performance.now();
