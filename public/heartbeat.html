@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>心跳 · 让屏幕的刷新节奏自己现形</title>
+<style>
+  body { margin:0; background:#0b0d12; color:#c9d4e3; font:14px/1.6 -apple-system,ui-monospace,monospace; }
+  #wrap { padding:28px 34px; }
+  h1 { font-size:17px; font-weight:500; margin:0 0 6px; letter-spacing:.08em; color:#e8eef7; }
+  .sub { color:#6d7a8c; font-size:12px; margin-bottom:18px; max-width:720px; }
+  canvas { display:block; width:100%; height:46vh; background:#121620; border:1px solid #1d2431; border-radius:6px; }
+  #stat { margin-top:12px; display:flex; gap:34px; flex-wrap:wrap; }
+  .b { display:flex; flex-direction:column; }
+  .b b { font-size:22px; font-weight:600; color:#e8eef7; font-variant-numeric:tabular-nums; }
+  .b span { font-size:11px; color:#6d7a8c; letter-spacing:.06em; }
+  #mode { margin-top:14px; font-size:12px; color:#8896ab; }
+  #mode em { font-style:normal; color:#c9d4e3; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>心跳 · 这块屏幕此刻的刷新节奏</h1>
+  <div class="sub">每一条竖线是一拍，线的高度就是那一刻的刷新率：顶到上面那条虚线是 120Hz，只到下面那条是 60Hz。画面不动时整排线趴在下面；每 500 毫秒动一笔，随后那几拍会蹿上去再落回来。</div>
+  <canvas id="c"></canvas>
+  <div id="stat">
+    <div class="b"><b id="hz">–</b><span>最近 2 秒平均 Hz</span></div>
+    <div class="b"><b id="md">–</b><span>最近 2 秒中位间隔 ms</span></div>
+    <div class="b"><b id="run">0</b><span>最长连续 120Hz 帧数</span></div>
+    <div class="b"><b id="n">0</b><span>本页总帧数</span></div>
+    <div class="b"><b id="age">0</b><span>本页已开秒数</span></div>
+  </div>
+  <div id="mode">现在是 <em id="ph">安静期</em>：一笔都不碰画面，数字也停住不动。</div>
+</div>
+<script>
+  const cv = document.getElementById('c'), cx = cv.getContext('2d');
+  function fit(){ const r = cv.getBoundingClientRect(); cv.width = r.width*devicePixelRatio; cv.height = r.height*devicePixelRatio; cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+  fit(); addEventListener('resize', fit);
+
+  // frames：每一拍都记（算数字用，不碰画面）；bars：挑出来画在图上的样本
+  const frames = [], bars = [];
+  const FMAX = 400, MAX = 900;
+  const pageStart = performance.now();
+  let last = pageStart, total = 0;
+  let phase = 0, phaseStart = last;
+  // [名字, 持续毫秒, 动笔间隔毫秒；0 = 整段不动笔，16 = 每帧都动笔]
+  const PHASES = [ ['安静期', 8000, 0], ['每 500 毫秒动一笔', 12000, 500], ['每帧都动', 12000, 16] ];
+  const $ = id => document.getElementById(id);
+
+  function pushFrame(now, dt){ frames.push([now, dt]); if (frames.length > FMAX) frames.shift(); total++; }
+  function pushBar(now, dt){ bars.push([now, dt]); if (bars.length > MAX) bars.shift(); }
+
+  function hzColor(hz){ if (hz >= 110) return '#5ad0a0'; if (hz >= 50) return '#e0b84e'; return '#d06060'; }
+
+  function loop(now){
+    const dt = now - last; last = now;
+    pushFrame(now, dt);
+    if (now - phaseStart > PHASES[phase][1]) {
+      phase = (phase + 1) % PHASES.length; phaseStart = now;
+      $('ph').textContent = PHASES[phase][0];
+      if (PHASES[phase][2] === 0) { $('hz').textContent = '–'; $('md').textContent = '–'; }  // 安静期开头改这一次，之后整段不碰
+    }
+    const cur = PHASES[phase];
+    if (cur[2] === 0) {
+      // 安静期只记在内存里，不改字、不重画，不然量的人自己就把屏幕搅醒了
+      pushBar(now, dt);
+    } else {
+      const due = cur[2] === 16 || now - (loop.mark || -1e9) >= cur[2];
+      if (due) {
+        loop.mark = now; loop.after = 12;          // 动笔之后紧跟的 12 拍也记下来，看它蹿多高、几拍落回
+        pushBar(now, dt); draw(now); stat(now);
+      } else if (loop.after > 0) {
+        loop.after--; pushBar(now, dt);
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function draw(now){
+    const W = cv.clientWidth, H = cv.clientHeight;
+    cx.clearRect(0,0,W,H);
+    // 高度 = 刷新率：120Hz 顶到上线，60Hz 到中线
+    const yOf = hz => H - 6 - Math.min(hz, 120) / 120 * (H - 12);
+    cx.font = '10px monospace';
+    for (const [hz, lab] of [[120,'120Hz'],[60,'60Hz']]) {
+      cx.strokeStyle = '#232b3a'; cx.setLineDash([3,5]); cx.beginPath(); cx.moveTo(0,yOf(hz)); cx.lineTo(W,yOf(hz)); cx.stroke();
+      cx.fillStyle = '#4b5668'; cx.fillText(lab, 6, yOf(hz)-3);
+    }
+    cx.setLineDash([]);
+    const bw = W / MAX;
+    for (let i = 0; i < bars.length; i++) {
+      const hz = 1000 / bars[i][1];
+      const x = W - (bars.length - i) * bw;
+      cx.fillStyle = hzColor(hz);
+      cx.fillRect(x, yOf(hz), Math.max(bw - .6, .8), H - 6 - yOf(hz));
+    }
+  }
+
+  function stat(now){
+    // 最近 2 秒里所有帧（不只是画出来的那些）
+    const win = []; for (let i = frames.length - 1; i >= 0 && now - frames[i][0] <= 2000; i--) win.push(frames[i][1]);
+    if (win.length) {
+      const avg = win.reduce((a,b)=>a+b,0) / win.length;
+      $('hz').textContent = (1000/avg).toFixed(1);
+      const s = [...win].sort((a,b)=>a-b); $('md').textContent = s[Math.floor(s.length/2)].toFixed(1);
+    }
+    let r = 0, best = 0;
+    for (const [, v] of frames) { if (v < 10) { r++; best = Math.max(best, r); } else r = 0; }
+    $('run').textContent = best;
+    $('n').textContent = total;
+    $('age').textContent = ((now - pageStart)/1000).toFixed(1);
+  }
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>
