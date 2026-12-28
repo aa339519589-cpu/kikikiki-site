@@ -129,6 +129,7 @@
       ctx.fillStyle = v >= 115 ? '#7fe0a0' : (v >= 55 ? '#e6c9a0' : '#e07070');
       ctx.fillRect(x, 12 - hgt, 1, hgt);
     }
+    } // if (!animMode) 结束
   }
   setInterval(render, 250);
   function stamp(){ return ((performance.now() - t0) / 1000).toFixed(1) + 's'; }
