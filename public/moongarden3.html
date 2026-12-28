@@ -1,0 +1,2375 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>活着的夜园 · Living Moon Garden</title>
+<meta name="gallery" content="庭园">
+<meta name="description" content="夜园提灯的活版本：整座园子由一段 Dither 程序在画布上一帧一帧算出来，灯芯会呼吸，鼠标和键盘都摸得到它。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  p.back { position: fixed; top: 12px; left: 14px; margin: 0; z-index: 9; font: 13px/1.6 system-ui, sans-serif; }
+  p.back a { color: #7e8bb0; text-decoration: none; }
+  p.back a:hover { color: #c9d3ea; }
+  html, body { margin: 0; height: 100%; background: #0d0f24; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; box-shadow: 0 0 60px rgba(120,140,200,.25); }
+</style>
+</head>
+<body>
+<p class="back"><a href="./">← Kiki 私人博物馆</a></p>
+<script>
+
+  var $numtyps = new Set(['i8','u8','i16','u16','i32','u32','i64','u64','f32','f64']);
+  var $args = [];
+  var $caps = [];
+  function $include(x){
+    if (globalThis.__dh_intern_hooked_include){
+      let y = __dh_intern_hooked_include(x);
+      if (y !== undefined) return y;
+    }
+    if (typeof module !== 'undefined'){
+      return require('fs').readFileSync(x).toString();
+    }
+    var xh = new XMLHttpRequest();
+    xh.open("GET",x,false);
+    xh.send(null);
+    return xh.responseText;
+  }
+  function $is_ref(x){
+    if (!x || !x.__type) return false;
+    return $numtyps.has(x.__type) || x.__type == 'str' || x.__type.con == 'vec' || x.__type.con == 'tup';
+  }
+  function $value(x){
+    if ($is_ref(x)){
+      return Object.assign(x.slice(),{__type:x.__type});
+    }
+    return x;
+  }
+  function $typed_value(x,__type){
+    if (typeof x == 'number'){
+      return Object.assign(new $typed_cons[__type]([x]),{__type});
+    }else if (typeof x == 'string'){
+      return Object.assign([x],{__type});
+    }else if ($is_ref(x)){
+      return Object.assign(x.slice(),{__type:x.__type});
+    }
+    return x;
+  }
+  function $unwrap(x){
+    if ( $numtyps.has(x?.__type) || x?.__type == 'str'){
+      return x[0];
+    }
+    return x;
+  }
+  function $pop_args(n){
+    return $args.splice(-n).map($unwrap);
+  }
+  class Int64Array extends BigInt64Array {
+    constructor(arg, ...rest) {
+      if (arg != null && typeof arg !== "number" && !ArrayBuffer.isView(arg) && !(arg instanceof ArrayBuffer)) {
+        const coerced = Array.from(arg, v =>
+          typeof v === "bigint" ? v : BigInt(v)
+        );
+        super(coerced);
+        return;
+      }
+      super(arg, ...rest);
+    }
+  }
+  class Uint64Array extends BigInt64Array {
+    constructor(arg, ...rest) {
+      if (arg != null && typeof arg !== "number" && !ArrayBuffer.isView(arg) && !(arg instanceof ArrayBuffer)) {
+        const coerced = Array.from(arg, v =>
+          typeof v === "bigint" ? v : BigInt(v)
+        );
+        super(coerced);
+        return;
+      }
+      super(arg, ...rest);
+    }
+  }
+  var $typed_cons = {
+    "u8":Uint8Array,
+    "i8":Int8Array,
+    "u16":Uint16Array,
+    "i16":Int16Array,
+    "u32":Uint32Array,
+    "i32":Int32Array,
+    "u64":Uint64Array,
+    "i64":Int64Array,
+    "f32":Float32Array,
+    "f64":Float64Array,
+  }
+  function $assign(dst,src){
+    if (typeof dst !== 'object' || dst === null){
+      return src;
+    }else if (typeof src !== 'object'){
+      dst[0] = src;
+      return dst;
+    }else{
+      // return Object.assign(dst,src);
+      src.__type = dst.__type;
+      return src;
+    }
+  }
+  function $to_str(x){
+    if (typeof x == 'undefined' || x == null){
+      return 'null';
+    }else if (typeof x != 'object'){
+      return x.toString();
+    }else if ($numtyps.has(x.__type)){
+      return x[0].toString();
+    }else if (x.__type.con == 'vec'){
+      return '{'+x.toString()+'}'
+    }else if (x.__type.con == 'list'){
+      return '{'+x.map($to_str).join(',')+'}';
+    }else if (x.__type.con == 'arr'){
+      return '['+x.__dims.join('x')+']{'+x.map($to_str).join(',')+'}';
+    }else if (x.__type.con == 'dict'){
+      return '{'+Object.entries(x).filter(a=>!a[0].startsWith('__')).map(a=>a[1]).flat().map(a=>$to_str(a[0])+':'+$to_str(a[1])).join(',')+'}'
+    }else if (x.__type.con == 'union'){
+      return $to_str(x.__val);
+    }else if (x.__type == 'str'){
+      return x[0];
+    }else if (x.__type.con == 'tup'){
+      return '['+x.map($to_str).join(',')+']';
+    }else{
+      return '[object:'+JSON.stringify(x.__type)+']';
+    }
+  }
+  function $eq(x,y){
+    if (x === y) return true;
+    x = $unwrap(x);
+    y = $unwrap(y);
+    if (x === y) return true;
+    if (x?.__type?.con == 'vec' && y?.__type?.con == 'vec'){
+      return x.toString() == y.toString();
+    }
+    return false;
+  }
+  function $hash_slot(dict,key){
+    let l = dict[key];
+    if (!l){
+      dict[key] = l = [[key,$value(dict.__zero)]];
+      return l[0];
+    }
+    for (let i = 0; i < l.length; i++){
+      if ($eq(l[i][0],key)){
+        return l[i];
+      }
+    }
+    l.push([key,$value(dict.__zero)]);
+    return l.at(-1);
+  }
+  
+globalThis[globalThis.__dh_intern_module ?? 'FRSHCL']=(
+async function (){
+var $argv = Array.from(arguments);
+async function __func_ovld_grass_JDQPVJ_func_$L_tup_$L_f32_$7__$9_f32_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var _$o_x = $args.pop();
+var __r_0 = 0;
+var __r_1 = 0;
+__r_1=$unwrap(_$o_x[0])*$unwrap(0.71);
+$args.push($typed_value(__r_1,"f32"));
+__r_0=$assign(__r_0,await __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+var __r_2 = 0;
+__r_2=$unwrap(6)*$unwrap(__r_0);
+var __r_3 = 0;
+__r_3=$unwrap(14)+$unwrap(__r_2);
+var __r_4 = 0;
+var __r_5 = 0;
+__r_5=$unwrap(_$o_x[0])*$unwrap(1.93);
+__r_5=$unwrap(__r_5)+$unwrap(1.3);
+$args.push($typed_value(__r_5,"f32"));
+__r_4=$assign(__r_4,await __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+var __r_6 = 0;
+__r_6=$unwrap(4)*$unwrap(__r_4);
+__r_3=$unwrap(__r_3)+$unwrap(__r_6);
+var __r_7 = 0;
+var __r_8 = 0;
+__r_8=$unwrap(_$o_x[0])*$unwrap(3.7);
+__r_8=$unwrap(__r_8)+$unwrap(0.4);
+$args.push($typed_value(__r_8,"f32"));
+__r_7=$assign(__r_7,await __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+var __r_9 = 0;
+__r_9=$unwrap(2.5)*$unwrap(__r_7);
+__r_3=$unwrap(__r_3)+$unwrap(__r_9);
+return __r_3;
+return;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_2_$7__$9_f32_$7__$9_arr_$L_f32_$9_2_$7__$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_10 = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["f32",2]}});
+FGTBMD = $arr.make({"con":"arr","elt":["f32",2]});
+if (FGTBMD instanceof Promise) {FGTBMD = await FGTBMD;}
+__r_10=$assign(__r_10,FGTBMD);
+return __r_10;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_f32_$7__$9_arr_$L_f32_$9_1_$7__$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_11 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+FVOIOR = $arr.make({"con":"arr","elt":["f32",1]});
+if (FVOIOR instanceof Promise) {FVOIOR = await FVOIOR;}
+__r_11=$assign(__r_11,FVOIOR);
+return __r_11;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_2_$7__$9_u8_$7__$9_arr_$L_u8_$9_2_$7__$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_12 = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["u8",2]}});
+UGOJLR = $arr.make({"con":"arr","elt":["u8",2]});
+if (UGOJLR instanceof Promise) {UGOJLR = await UGOJLR;}
+__r_12=$assign(__r_12,UGOJLR);
+return __r_12;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_i32_$7__$9_arr_$L_i32_$9_1_$7__$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_13 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["i32",1]}});
+BLTHTE = $arr.make({"con":"arr","elt":["i32",1]});
+if (BLTHTE instanceof Promise) {BLTHTE = await BLTHTE;}
+__r_13=$assign(__r_13,BLTHTE);
+return __r_13;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_14 = 0;
+RNXZWM = $math.sin("f32");
+if (RNXZWM instanceof Promise) {RNXZWM = await RNXZWM;}
+__r_14=$assign(__r_14,RNXZWM);
+return __r_14;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_random_RKGPJC_func_$L_tup_$L__$7__$9_f32_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_15 = 0;
+XXVHCC = $math.random("f32");
+if (XXVHCC instanceof Promise) {XXVHCC = await XXVHCC;}
+__r_15=$assign(__r_15,XXVHCC);
+return __r_15;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_init_LTOTBI_func_$L_tup_$L_i32_$9_i32_$9_i32_$7__$9_u64_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_16 = Object.assign(new $typed_cons.u64(1),{__type:"u64"})[0];
+DPJYWH = $win.init("u64");
+if (DPJYWH instanceof Promise) {DPJYWH = await DPJYWH;}
+__r_16=$assign(__r_16,DPJYWH);
+return __r_16;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_poll_YYJSYA_func_$L_tup_$L__$7__$9_22_$o_Event_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_17 = null;
+GMOMAJ = $win.poll("22.Event");
+if (GMOMAJ instanceof Promise) {GMOMAJ = await GMOMAJ;}
+__r_17=$assign(__r_17,GMOMAJ);
+return __r_17;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld__flush_CYSLHM_func_$L_tup_$L__$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_18 = null;
+CILSBC = $drw._flush("void");
+if (CILSBC instanceof Promise) {CILSBC = await CILSBC;}
+__r_18=$assign(__r_18,CILSBC);
+return __r_18;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld__size_NPVLUC_func_$L_tup_$L_i32_$9_i32_$9_u64_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_19 = null;
+QATNDE = $drw._size("void");
+if (QATNDE instanceof Promise) {QATNDE = await QATNDE;}
+__r_19=$assign(__r_19,QATNDE);
+return __r_19;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_size_YOPMUW_func_$L_tup_$L_i32_$9_i32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var _$o_h = $args.pop();
+var _$o_w = $args.pop();
+var __r_20 = null;
+$args.push($typed_value(_$o_w,"i32"));
+$args.push($typed_value(_$o_h,"i32"));
+var __r_21 = Object.assign(new $typed_cons.u64(1),{__type:"u64"})[0];
+$args.push($typed_value(_$o_w,"i32"));
+$args.push($typed_value(_$o_h,"i32"));
+$args.push($typed_value(win_$o_CONTEXT_2D,"i32"));
+__r_21=$assign(__r_21,await __func_ovld_init_LTOTBI_func_$L_tup_$L_i32_$9_i32_$9_i32_$7__$9_u64_$7_());
+$args.push($typed_value(__r_21,"u64"));
+__r_20=$assign(__r_20,await __func_ovld__size_NPVLUC_func_$L_tup_$L_i32_$9_i32_$9_u64_$7__$9_void_$7_());
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_background_SGFXYO_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var _$o_b = $args.pop();
+var _$o_g = $args.pop();
+var _$o_r = $args.pop();
+var __r_22 = null;
+$args.push($typed_value(_$o_r,"f32"));
+$args.push($typed_value(_$o_g,"f32"));
+$args.push($typed_value(_$o_b,"f32"));
+$args.push(Object.assign(new $typed_cons.f32([1]),{__type:'f32'}));
+__r_22=$assign(__r_22,await __func_ovld_background_SGFXYO_func_$L_tup_$L_f32_$9_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_background_SGFXYO_func_$L_tup_$L_f32_$9_f32_$9_f32_$9_f32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_23 = null;
+DEPCMG = $drw.background("void");
+if (DEPCMG instanceof Promise) {DEPCMG = await DEPCMG;}
+__r_23=$assign(__r_23,DEPCMG);
+return __r_23;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var _$o_b = $args.pop();
+var _$o_g = $args.pop();
+var _$o_r = $args.pop();
+var __r_24 = null;
+$args.push($typed_value(_$o_r,"f32"));
+$args.push($typed_value(_$o_g,"f32"));
+$args.push($typed_value(_$o_b,"f32"));
+$args.push(Object.assign(new $typed_cons.f32([1]),{__type:'f32'}));
+__r_24=$assign(__r_24,await __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$9_f32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_25 = null;
+PAIMSV = $drw.stroke("void");
+if (PAIMSV instanceof Promise) {PAIMSV = await PAIMSV;}
+__r_25=$assign(__r_25,PAIMSV);
+return __r_25;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_stroke_weight_KJEOBT_func_$L_tup_$L_f32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_26 = null;
+KHYRHT = $drw.stroke_weight("void");
+if (KHYRHT instanceof Promise) {KHYRHT = await KHYRHT;}
+__r_26=$assign(__r_26,KHYRHT);
+return __r_26;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_point_JXIAQS_func_$L_tup_$L_f32_$9_f32_$7__$9_void_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_27 = null;
+PAPVLU = $drw.point("void");
+if (PAPVLU instanceof Promise) {PAPVLU = await PAPVLU;}
+__r_27=$assign(__r_27,PAPVLU);
+return __r_27;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_poll_PCIYSJ_func_$L_tup_$L__$7__$9_22_$o_Event_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_28 = null;
+__r_28=$assign(__r_28,await __func_ovld__flush_CYSLHM_func_$L_tup_$L__$7__$9_void_$7_());
+var __r_29 = null;
+__r_29=$assign(__r_29,await __func_ovld_poll_YYJSYA_func_$L_tup_$L__$7__$9_22_$o_Event_$7_());
+return __r_29;
+return;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_fps_XFSXSA_func_$L_tup_$L_f32_$7__$9_f32_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_30 = 0;
+STOQTZ = $time.fps("f32");
+if (STOQTZ instanceof Promise) {STOQTZ = await STOQTZ;}
+__r_30=$assign(__r_30,STOQTZ);
+return __r_30;
+return;
+default:$goto=null;break;}}}
+async function __func_ovld_millis_BCKVQM_func_$L_tup_$L__$7__$9_f64_$7_(){
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+var __r_31 = 0;
+QVMFGI = $time.millis("f64");
+if (QVMFGI instanceof Promise) {QVMFGI = await QVMFGI;}
+__r_31=$assign(__r_31,QVMFGI);
+return __r_31;
+return;
+default:$goto=0;break;}}}
+let $goto = -1
+$$: while ($goto){switch($goto){case -1:
+globalThis.$arr = new function(){
+  var that = this;
+
+  that.reshape = function(){
+    let [a,n] = $pop_args(2);
+    let cnt = n.reduce((acc, num) => acc * num, 1);
+    a.__dims = n;
+    a.length = cnt;
+  }
+  that.make = function(){
+    let [n,x] = $pop_args(2);
+    let cnt = n.reduce((acc, num) => acc * num, 1);
+    return Object.assign(new Array(cnt).fill(0).map(_=>$value(x)),{__dims:n.slice()});
+  }
+  that.shape = function(){
+    let [x] = $pop_args(1);
+    return x.__dims;
+  }
+  that.copy = function(){
+    let [a] = $pop_args(1);
+    let b = a.slice();
+    b.__dims = a.__dims.slice();
+    return b;
+  }
+}
+
+
+globalThis.$list = new function(){
+  var that = this;
+
+  that.slice = function(){
+    let [a,i,j] = $pop_args(3);
+    return a.slice(i,j).map($value);
+  }
+  that.insert = function(){
+    let [a,i,x] = $pop_args(3);
+    a.splice(i,0,$value(x));
+  }
+  that.erase = function(){
+    let [a,i,j] = $pop_args(3);
+    a.splice(i,j-i);
+  }
+  that.make = function(){
+    let [n,x] = $pop_args(2);
+    return new Array(n).fill(0).map(_=>$value(x));
+  }
+  that.length = function(){
+    let [x] = $pop_args(1);
+    return x.length;
+  }
+  that._sort = function(){
+    let [a,b] = $pop_args(2);
+    let ab = a.map((x,i)=>[b[i],x]);
+    ab.sort((x,y)=>x[0]-y[0]);
+    for (let i = 0; i < a.length; i++){
+      a[i] = ab[i][1];
+    }
+  }
+}
+
+
+globalThis.$math = new function(){
+  var that = this;
+  that.pi = Math.PI;
+  that.random = function(){
+    return Math.random();
+  }
+  that.sin = function(){
+    let [x] = $pop_args(1);
+    return Math.sin(x);
+  }
+  that.cos = function(){
+    let [x] = $pop_args(1);
+    return Math.cos(x);
+  }
+  that.acos = function(){
+    let [x] = $pop_args(1);
+    return Math.acos(x);
+  }
+  that.abs = function(){
+    let [x] = $pop_args(1);
+    return Math.abs(x);
+  }
+  that.max = function(){
+    let [x,y] = $pop_args(2);
+    return Math.max(x,y);
+  }
+  that.min = function(){
+    let [x,y] = $pop_args(2);
+    return Math.min(x,y);
+  }
+  that.atan2 = function(){
+    let [y,x] = $pop_args(2);
+    return Math.atan2(y,x);
+  }
+  that.hypot = function(){
+    let [x,y] = $pop_args(2);
+    return Math.hypot(x,y);
+  }
+  that.round = function(){
+    let [x] = $pop_args(1);
+    return Math.round(x);
+  }
+  that.floor = function(){
+    let [x] = $pop_args(1);
+    return Math.floor(x);
+  }
+  that.ceil = function(){
+    let [x] = $pop_args(1);
+    return Math.ceil(x);
+  }
+  that.exp = function(){
+    let [x] = $pop_args(1);
+    return Math.exp(x);
+  }
+  that.ln = function(){
+    let [x] = $pop_args(1);
+    return Math.log(x);
+  }
+  that.sqrt = function(){
+    let [x] = $pop_args(1);
+    return Math.sqrt(x);
+  }
+  that.tan = function(){
+    let [x] = $pop_args(1);
+    return Math.tan(x);
+  }
+  that.bitcast = function(){
+    let t = $args.at(-1).__type;
+    let [x] = $pop_args(1);
+    let buf = new ArrayBuffer(4);
+    let f = new Float32Array(buf);
+    let u = new Uint32Array(buf);
+    if (t == 'f32'){
+      f[0] = x; return u[0];
+    }else{
+      u[0] = x; return f[0];
+    }
+  }
+}
+
+
+var math_$o_PI = 0;
+math_$o_PI = $value(3.141592653589793);
+var math_$o_INF = 0;
+var __r_32 = 0;
+__r_32=$unwrap(1)/$unwrap(0);
+math_$o_INF = $value(__r_32);
+globalThis.$drw = new function(){
+  let that = this;
+  let ctx;
+  let cnv;
+  let fbos = [];
+  let no_stroke = 0;
+  let no_fill = 0;
+  let first_vertex = 0;
+  that._size = function(){
+    let [w,h,id] = $pop_args(3);
+    cnv = document.getElementById(id);
+    ctx = cnv.getContext('2d');
+    ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle="black";
+    ctx.fillStyle="white";
+    ctx.font = "15px monospace";
+    ctx.textBaseline = "bottom";
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+  }
+  that._init_graphics = function(){
+    let [pg,w,h] = $pop_args(3);
+    let c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    fbos.push(c);
+    pg.w = w;
+    pg.h = h;
+    pg.fbo = fbos.length-1;
+    pg.__canvas = c;
+  }
+  that._begin_fbo = function(){
+    let [fbo] = $pop_args(1);
+    ctx = fbos[fbo].getContext('2d');
+  }
+  that._end_fbo = function(){
+    if (cnv) ctx = cnv.getContext('2d');
+  }
+  that._read_pixels = function(){
+    let [fbo] = $pop_args(1);
+    let c = fbos[fbo].getContext('2d');
+    let h = c.canvas.height;
+    let w = c.canvas.width;
+    let data = c.getImageData(0,0,w,h).data;
+    return Object.assign(Array.from(data),{__dims:[h,w,4]});
+  }
+  that._write_pixels = function(){
+    let [fbo,arr] = $pop_args(2);
+    let c = fbos[fbo].getContext('2d');
+    let h = c.canvas.height;
+    let w = c.canvas.width;
+    let imdata = c.getImageData(0,0,w,h);
+    for (let i = 0; i < imdata.data.length; i++){
+      imdata.data[i] = arr[i];
+    }
+    c.putImageData(imdata,0,0);
+  }
+  that._draw_texture = function(){
+    let [fbo,x,y,w,h] = $pop_args(5);
+    ctx.drawImage(fbos[fbo], x,y,w,h);
+  }
+  that.background = function(){
+    let [r,g,b,a] = $pop_args(4);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.fillStyle = `rgba(${~~(r*255)}, ${~~(g*255)}, ${~~(b*255)}, ${(~~(a*1000))/1000})`;
+    ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    ctx.restore();
+  }
+  that.stroke = function(){
+    let [r,g,b,a] = $pop_args(4);
+    ctx.strokeStyle = `rgba(${~~(r*255)}, ${~~(g*255)}, ${~~(b*255)}, ${(~~(a*1000))/1000})`;
+    no_stroke = 0;
+  }
+  that.fill = function(){
+    let [r,g,b,a] = $pop_args(4);
+    ctx.fillStyle = `rgba(${~~(r*255)}, ${~~(g*255)}, ${~~(b*255)}, ${(~~(a*1000))/1000})`;
+    no_fill = 0;
+  }
+  that.no_fill = function(){
+    no_fill = 1;
+  }
+  that.no_stroke = function(){
+    no_stroke = 1;
+  }
+  that.stroke_weight = function(){
+    let [x] = $pop_args(1);
+    ctx.lineWidth = x;
+  }
+  that.point = function(){
+    let [x,y] = $pop_args(2);
+    if (no_stroke) return;
+    let w = ctx.lineWidth;
+    ctx.save();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillRect(x-w/2,y-w/2,w,w);
+    ctx.restore();
+  }
+  that.line = function(){
+    let [x0,y0,x1,y1] = $pop_args(4);
+    if (no_stroke) return;
+    ctx.beginPath();
+    ctx.moveTo(x0,y0);
+    ctx.lineTo(x1,y1);
+    ctx.stroke();
+  }
+  that.rect = function(){
+    let [x,y,w,h] = $pop_args(4);
+    if (!no_fill)
+    ctx.fillRect(x,y,w,h);
+    if (!no_stroke)
+    ctx.strokeRect(x,y,w,h);
+  }
+  that.ellipse = function(){
+    let [x,y,w,h] = $pop_args(4);
+    if (no_fill && no_stroke) return;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w/2, h/2, 0, 0, 2 * Math.PI);
+  
+    if (!no_fill)
+    ctx.fill();
+    if (!no_stroke)
+    ctx.stroke();
+  }
+  that.push_matrix = function(){
+    ctx.save();
+  }
+  that.pop_matrix = function(){
+    ctx.restore();
+  }
+  that.rotate_deg = function(){
+    let [r] = $pop_args(1);
+    ctx.rotate(r * Math.PI/180);
+  }
+  that.translate = function(){
+    let [x,y] = $pop_args(2);
+    ctx.translate(x,y);
+  }
+  that.scale = function(){
+    let [x,y] = $pop_args(2);
+    ctx.scale(x,y);
+  }
+  that.reset_matrix = function(){
+    ctx.resetTransform();
+  }
+  that.apply_matrix = function(){
+    let [mat] = $pop_args(1);
+    ctx.transform(
+      mat[0],
+      mat[3],
+      mat[6],
+      mat[1],
+      mat[4],
+      mat[7]
+    );
+  }
+  that.begin_shape = function(){
+    ctx.beginPath();
+    first_vertex = 1;
+  }
+  that.vertex = function(){
+    let [x,y] = $pop_args(2);
+    if (first_vertex){
+      ctx.moveTo(x,y);
+    }else{
+      ctx.lineTo(x,y);
+    }
+    first_vertex = 0;
+  }
+  that.next_contour = function(){
+    let [bclose] = $pop_args(1);
+    if (bclose){
+      ctx.closePath();
+    }
+    first_vertex = 1;
+  }
+  that.end_shape = function(){
+    let [bclose] = $pop_args(1);
+    if (bclose){
+      ctx.closePath();
+    }
+    if (!no_fill) ctx.fill();
+    
+    if (!no_stroke) ctx.stroke();
+    
+    if (no_fill && no_stroke){
+      ctx.beginPath();
+      ctx.fill();
+    }
+  }
+  that.text = function(){
+    let [s,x,y] = $pop_args(3);
+    for (let i = 0; i < s.length; i++){
+      ctx.fillText(s[i],x+i*8,y+1);
+    }
+  }
+  that._flush = function(){
+    
+  }
+  that.resize = function(){
+    let [w,h] = $pop_args(2);
+    cnv.width = w;
+    cnv.height = h;
+  }
+}
+
+globalThis.$win = new function(){
+  var that = this;
+  let cnv;
+  let evtq = [];
+  let keymap = {
+    F1    :0xffbe,
+    F2    :0xffbf,
+    F3    :0xffc0,
+    F4    :0xffc1,
+    F5    :0xffc2,
+    F6    :0xffc3,
+    F7    :0xffc4,
+    F8    :0xffc5,
+    F9    :0xffc6,
+    F10   :0xffc7,
+    F11   :0xffc8,
+    F12   :0xffc9,
+    ArrowLeft: 0xff51,
+    ArrowUp:   0xff52,
+    ArrowRight:0xff53,
+    ArrowDown: 0xff54,
+    Shift:     0xffe1,
+    Control:   0xffe3,
+    Alt:       0xffe9,
+    Meta:      0xffeb,
+    Escape:    27,
+  };
+  that.init = function(){
+    let [w,h,flags] = $pop_args(3);
+    let par = document.getElementById("out") ?? document.body;
+    cnv = document.createElement("canvas");
+    let id = ~~(Math.random()*65535)
+    cnv.id = id;
+    cnv.width = w;
+    cnv.height = h;
+    par.appendChild(cnv);
+
+    cnv.addEventListener('mousedown',function(e){
+      let r = cnv.getBoundingClientRect();
+      let x = (e.clientX-r.left);
+      let y = (e.clientY-r.top);
+      evtq.push({type:1,key:[1,0,2][e.button],x,y})
+    });
+    cnv.addEventListener('mouseup',function(e){
+      let r = cnv.getBoundingClientRect();
+      let x = (e.clientX-r.left);
+      let y = (e.clientY-r.top);
+      evtq.push({type:2,key:[1,0,2][e.button],x,y})
+    });
+    cnv.addEventListener('mousemove',function(e){
+      let r = cnv.getBoundingClientRect();
+      let x = (e.clientX-r.left);
+      let y = (e.clientY-r.top);
+      if (evtq.length && evtq.at(-1).type == 3){
+        evtq[evtq.length-1].x = x;
+        evtq[evtq.length-1],y = y;
+      }else{
+        evtq.push({type:3,key:0,x,y})
+      }
+    });
+    cnv.addEventListener('wheel',function(e){
+      let x = e.deltaX;
+      let y = e.deltaY;
+      evtq.push({type:6,key:0,x,y})
+    });
+    function mapkey(k){
+      let m = keymap[k];
+      if (!m){
+        m = k.charCodeAt(0);
+      }
+      return m;
+    }
+    document.addEventListener('keydown',function(e){
+      let key = mapkey(e.key);
+      evtq.push({type:4,key,x:0,y:0});
+    });
+    document.addEventListener('keyup',function(e){
+      let key = mapkey(e.key);
+      evtq.push({type:5,key,x:0,y:0});
+    });
+    return BigInt(id);
+  }
+  function animation_frame() {
+    return new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  that.poll = async function(){
+    await animation_frame();
+    if (evtq.length){
+      return evtq.shift();
+    }else{
+      return {type:0,key:0,x:0,y:0};
+    }
+  }
+  that.exit = function(){
+    cnv.parentElement.removeChild(cnv);
+  }
+}
+
+
+$goto=24;/*end__typd_22.Event*/ continue $$;
+case 23:/*__typd_22.Event*/
+case 24:/*end__typd_22.Event*/
+var win_$o_KEY_F1 = 0;
+win_$o_KEY_F1 = $value(65470);
+var win_$o_KEY_F2 = 0;
+win_$o_KEY_F2 = $value(65471);
+var win_$o_KEY_F3 = 0;
+win_$o_KEY_F3 = $value(65472);
+var win_$o_KEY_F4 = 0;
+win_$o_KEY_F4 = $value(65473);
+var win_$o_KEY_F5 = 0;
+win_$o_KEY_F5 = $value(65474);
+var win_$o_KEY_F6 = 0;
+win_$o_KEY_F6 = $value(65475);
+var win_$o_KEY_F7 = 0;
+win_$o_KEY_F7 = $value(65476);
+var win_$o_KEY_F8 = 0;
+win_$o_KEY_F8 = $value(65477);
+var win_$o_KEY_F9 = 0;
+win_$o_KEY_F9 = $value(65478);
+var win_$o_KEY_F10 = 0;
+win_$o_KEY_F10 = $value(65479);
+var win_$o_KEY_F11 = 0;
+win_$o_KEY_F11 = $value(65480);
+var win_$o_KEY_F12 = 0;
+win_$o_KEY_F12 = $value(65481);
+var win_$o_KEY_LARR = 0;
+win_$o_KEY_LARR = $value(65361);
+var win_$o_KEY_UARR = 0;
+win_$o_KEY_UARR = $value(65362);
+var win_$o_KEY_RARR = 0;
+win_$o_KEY_RARR = $value(65363);
+var win_$o_KEY_DARR = 0;
+win_$o_KEY_DARR = $value(65364);
+var win_$o_KEY_LSHIFT = 0;
+win_$o_KEY_LSHIFT = $value(65505);
+var win_$o_KEY_RSHIFT = 0;
+win_$o_KEY_RSHIFT = $value(65506);
+var win_$o_KEY_LCTRL = 0;
+win_$o_KEY_LCTRL = $value(65507);
+var win_$o_KEY_RCTRL = 0;
+win_$o_KEY_RCTRL = $value(65508);
+var win_$o_KEY_LALT = 0;
+win_$o_KEY_LALT = $value(65513);
+var win_$o_KEY_RALT = 0;
+win_$o_KEY_RALT = $value(65514);
+var win_$o_KEY_LCMD = 0;
+win_$o_KEY_LCMD = $value(65515);
+var win_$o_KEY_RCMD = 0;
+win_$o_KEY_RCMD = $value(65516);
+var win_$o_MOUSE_LEFT = 0;
+win_$o_MOUSE_LEFT = $value(1);
+var win_$o_MOUSE_RIGHT = 0;
+win_$o_MOUSE_RIGHT = $value(2);
+var win_$o_IDLE = 0;
+win_$o_IDLE = $value(0);
+var win_$o_MOUSE_PRESSED = 0;
+win_$o_MOUSE_PRESSED = $value(1);
+var win_$o_MOUSE_RELEASED = 0;
+win_$o_MOUSE_RELEASED = $value(2);
+var win_$o_MOUSE_MOVED = 0;
+win_$o_MOUSE_MOVED = $value(3);
+var win_$o_KEY_PRESSED = 0;
+win_$o_KEY_PRESSED = $value(4);
+var win_$o_KEY_RELEASED = 0;
+win_$o_KEY_RELEASED = $value(5);
+var win_$o_WHEEL_SCROLLED = 0;
+win_$o_WHEEL_SCROLLED = $value(6);
+var win_$o_WINDOW_RESIZED = 0;
+win_$o_WINDOW_RESIZED = $value(7);
+var win_$o_CONTEXT_2D = 0;
+win_$o_CONTEXT_2D = $value(1);
+var win_$o_CONTEXT_3D = 0;
+win_$o_CONTEXT_3D = $value(2);
+$goto=26;/*end__typd_27.Graphics*/ continue $$;
+case 25:/*__typd_27.Graphics*/
+case 26:/*end__typd_27.Graphics*/
+globalThis.$win = new function(){
+  var that = this;
+  let cnv;
+  let evtq = [];
+  let keymap = {
+    F1    :0xffbe,
+    F2    :0xffbf,
+    F3    :0xffc0,
+    F4    :0xffc1,
+    F5    :0xffc2,
+    F6    :0xffc3,
+    F7    :0xffc4,
+    F8    :0xffc5,
+    F9    :0xffc6,
+    F10   :0xffc7,
+    F11   :0xffc8,
+    F12   :0xffc9,
+    ArrowLeft: 0xff51,
+    ArrowUp:   0xff52,
+    ArrowRight:0xff53,
+    ArrowDown: 0xff54,
+    Shift:     0xffe1,
+    Control:   0xffe3,
+    Alt:       0xffe9,
+    Meta:      0xffeb,
+    Escape:    27,
+  };
+  that.init = function(){
+    let [w,h,flags] = $pop_args(3);
+    let par = document.getElementById("out") ?? document.body;
+    cnv = document.createElement("canvas");
+    let id = ~~(Math.random()*65535)
+    cnv.id = id;
+    cnv.width = w;
+    cnv.height = h;
+    par.appendChild(cnv);
+
+    cnv.addEventListener('mousedown',function(e){
+      let r = cnv.getBoundingClientRect();
+      let x = (e.clientX-r.left);
+      let y = (e.clientY-r.top);
+      evtq.push({type:1,key:[1,0,2][e.button],x,y})
+    });
+    cnv.addEventListener('mouseup',function(e){
+      let r = cnv.getBoundingClientRect();
+      let x = (e.clientX-r.left);
+      let y = (e.clientY-r.top);
+      evtq.push({type:2,key:[1,0,2][e.button],x,y})
+    });
+    cnv.addEventListener('mousemove',function(e){
+      let r = cnv.getBoundingClientRect();
+      let x = (e.clientX-r.left);
+      let y = (e.clientY-r.top);
+      if (evtq.length && evtq.at(-1).type == 3){
+        evtq[evtq.length-1].x = x;
+        evtq[evtq.length-1],y = y;
+      }else{
+        evtq.push({type:3,key:0,x,y})
+      }
+    });
+    cnv.addEventListener('wheel',function(e){
+      let x = e.deltaX;
+      let y = e.deltaY;
+      evtq.push({type:6,key:0,x,y})
+    });
+    function mapkey(k){
+      let m = keymap[k];
+      if (!m){
+        m = k.charCodeAt(0);
+      }
+      return m;
+    }
+    document.addEventListener('keydown',function(e){
+      let key = mapkey(e.key);
+      evtq.push({type:4,key,x:0,y:0});
+    });
+    document.addEventListener('keyup',function(e){
+      let key = mapkey(e.key);
+      evtq.push({type:5,key,x:0,y:0});
+    });
+    return BigInt(id);
+  }
+  function animation_frame() {
+    return new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  that.poll = async function(){
+    await animation_frame();
+    if (evtq.length){
+      return evtq.shift();
+    }else{
+      return {type:0,key:0,x:0,y:0};
+    }
+  }
+  that.exit = function(){
+    cnv.parentElement.removeChild(cnv);
+  }
+}
+
+
+globalThis.$time = new function(){
+  var that = this;
+
+  function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+  let last_time = performance.now();
+  let start_time = last_time;
+
+  that.fps = async function(){
+    let [target_fps] = $pop_args(1);
+    if (target_fps < 0) target_fps = Number.MAX_VALUE;
+    let current_time = performance.now();
+    let elapsed = (current_time - last_time) / 1000.0;
+    let target_frame_time = 1.0 / target_fps;
+    let sleep_time_sec = target_frame_time - elapsed;
+    sleep_time_sec -= 0.001;
+    if (sleep_time_sec > 0) {
+      await sleep(sleep_time_sec * 1000);
+      elapsed = (performance.now()-last_time) / 1000.0;
+    }
+    last_time = current_time;
+    return 1.0 / elapsed;
+  }
+
+  that.millis = function(){
+    let now = performance.now();
+    return now - start_time;
+  }
+
+  that.stamp = function(){
+    return new Date().getTime()/1000.0;
+  }
+
+  that.delay = async function(){
+    let [ms] = $pop_args(1);
+    await sleep(ms);
+  }
+  that.local = function(){
+    let [ts] = $pop_args(1);
+    let dt = new Date(ts*1000.0);
+    return [dt.getFullYear(), dt.getMonth()+1, dt.getDate(), dt.getHours(), dt.getMinutes(), dt.getSeconds()]
+  }
+
+}
+
+
+var __0_$o_W = 0;
+__0_$o_W = $value(128);
+var __0_$o_H = 0;
+__0_$o_H = $value(128);
+var __0_$o_scl = 0;
+__0_$o_scl = $value(5);
+var __0_$o_Hf = 0;
+var __r_33 = 0;
+__r_33 = new $typed_cons.f32([__0_$o_H])[0]
+__0_$o_Hf = $value(__r_33);
+var __r_34 = null;
+var __r_35 = 0;
+__r_35=$unwrap(__0_$o_W)*$unwrap(__0_$o_scl);
+$args.push($typed_value(__r_35,"i32"));
+var __r_36 = 0;
+__r_36=$unwrap(__0_$o_H)*$unwrap(__0_$o_scl);
+$args.push($typed_value(__r_36,"i32"));
+__r_34=$assign(__r_34,await __func_ovld_size_YOPMUW_func_$L_tup_$L_i32_$9_i32_$7__$9_void_$7_());
+var __r_37 = null;
+var __r_38 = 0;
+__r_38 = new $typed_cons.f32([__0_$o_scl])[0]
+$args.push($typed_value(__r_38,"f32"));
+__r_37=$assign(__r_37,await __func_ovld_stroke_weight_KJEOBT_func_$L_tup_$L_f32_$7__$9_void_$7_());
+var __0_$o_bayer = Object.assign([],{__type:{"con":"list","elt":["f32"]}});
+var __r_39 = Object.assign(new Array(64).fill(0).map(_=>$value(0)), {__type:{"con":"list","elt":["f32"]}})
+__r_39[0] = $value(0);
+__r_39[1] = $value(32);
+__r_39[2] = $value(8);
+__r_39[3] = $value(40);
+__r_39[4] = $value(2);
+__r_39[5] = $value(34);
+__r_39[6] = $value(10);
+__r_39[7] = $value(42);
+__r_39[8] = $value(48);
+__r_39[9] = $value(16);
+__r_39[10] = $value(56);
+__r_39[11] = $value(24);
+__r_39[12] = $value(50);
+__r_39[13] = $value(18);
+__r_39[14] = $value(58);
+__r_39[15] = $value(26);
+__r_39[16] = $value(12);
+__r_39[17] = $value(44);
+__r_39[18] = $value(4);
+__r_39[19] = $value(36);
+__r_39[20] = $value(14);
+__r_39[21] = $value(46);
+__r_39[22] = $value(6);
+__r_39[23] = $value(38);
+__r_39[24] = $value(60);
+__r_39[25] = $value(28);
+__r_39[26] = $value(52);
+__r_39[27] = $value(20);
+__r_39[28] = $value(62);
+__r_39[29] = $value(30);
+__r_39[30] = $value(54);
+__r_39[31] = $value(22);
+__r_39[32] = $value(3);
+__r_39[33] = $value(35);
+__r_39[34] = $value(11);
+__r_39[35] = $value(43);
+__r_39[36] = $value(1);
+__r_39[37] = $value(33);
+__r_39[38] = $value(9);
+__r_39[39] = $value(41);
+__r_39[40] = $value(51);
+__r_39[41] = $value(19);
+__r_39[42] = $value(59);
+__r_39[43] = $value(27);
+__r_39[44] = $value(49);
+__r_39[45] = $value(17);
+__r_39[46] = $value(57);
+__r_39[47] = $value(25);
+__r_39[48] = $value(15);
+__r_39[49] = $value(47);
+__r_39[50] = $value(7);
+__r_39[51] = $value(39);
+__r_39[52] = $value(13);
+__r_39[53] = $value(45);
+__r_39[54] = $value(5);
+__r_39[55] = $value(37);
+__r_39[56] = $value(63);
+__r_39[57] = $value(31);
+__r_39[58] = $value(55);
+__r_39[59] = $value(23);
+__r_39[60] = $value(61);
+__r_39[61] = $value(29);
+__r_39[62] = $value(53);
+__r_39[63] = $value(21);
+__0_$o_bayer = $value(__r_39);
+var __0_$o_stars = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["f32",2]}});
+var __r_40 = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["f32",2]}});
+var __r_41 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_41[0] = $value(__0_$o_H);
+__r_41[1] = $value(__0_$o_W);
+$args.push($typed_value(__r_41,{"con":"vec","elt":["i32",2]}));
+$args.push(Object.assign(new $typed_cons.f32([0]),{__type:'f32'}));
+__r_40=$assign(__r_40,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_2_$7__$9_f32_$7__$9_arr_$L_f32_$9_2_$7__$7_());
+__0_$o_stars = $value(__r_40);
+var __92_$o_i = 0;
+__92_$o_i = $value(0);
+case 27:/*loopstart_AIAJLE*/
+var __r_42 = 0;
+__r_42=$unwrap(__0_$o_W)*$unwrap(__0_$o_H);
+var __r_43 = 0;
+__r_43=Number(__92_$o_i<__r_42);
+if (!__r_43){$goto=31;/*loopend_RFNYTF*/ continue $$;}
+var __r_44 = 0;
+__r_44=$assign(__r_44,await __func_ovld_random_RKGPJC_func_$L_tup_$L__$7__$9_f32_$7_());
+var __r_45 = 0;
+__r_45=Number(__r_44>0.988);
+case 28:/*condstart_VRUULS*/
+if (!__r_45){$goto=29;/*endif_IFYFQS*/ continue $$;}
+var __r_46 = 0;
+__r_46=$assign(__r_46,await __func_ovld_random_RKGPJC_func_$L_tup_$L__$7__$9_f32_$7_());
+__r_46=$unwrap(__r_46)*$unwrap(6.283);
+__0_$o_stars[__92_$o_i] = $value(__r_46);
+case 29:/*endif_IFYFQS*/
+case 30:/*cont_WCPQGM*/
+var __r_47 = 0;
+__r_47=$unwrap(__92_$o_i)+$unwrap(1);
+__92_$o_i = $value(__r_47);
+$goto=27;/*loopstart_AIAJLE*/ continue $$;
+case 31:/*loopend_RFNYTF*/
+var __0_$o_ghs = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_48 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_49 = Object.assign(new $typed_cons.i32(1),{__type:{"con":"vec","elt":["i32",1]}});
+__r_49[0] = $value(__0_$o_W);
+$args.push($typed_value(__r_49,{"con":"vec","elt":["i32",1]}));
+$args.push(Object.assign(new $typed_cons.f32([0]),{__type:'f32'}));
+__r_48=$assign(__r_48,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_f32_$7__$9_arr_$L_f32_$9_1_$7__$7_());
+__0_$o_ghs = $value(__r_48);
+var __0_$o_flm = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["u8",2]}});
+var __r_50 = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["u8",2]}});
+var __r_51 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_51[0] = $value(__0_$o_H);
+__r_51[1] = $value(__0_$o_W);
+$args.push($typed_value(__r_51,{"con":"vec","elt":["i32",2]}));
+var __r_52 = 0;
+__r_52 = new $typed_cons.u8([0])[0]
+$args.push($typed_value(__r_52,"u8"));
+__r_50=$assign(__r_50,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_2_$7__$9_u8_$7__$9_arr_$L_u8_$9_2_$7__$7_());
+__0_$o_flm = $value(__r_50);
+var __0_$o_flx = Object.assign([],{__type:{"con":"list","elt":["i32"]}});
+var __r_53 = Object.assign(new Array(5).fill(0).map(_=>$value(0)), {__type:{"con":"list","elt":["i32"]}})
+__r_53[0] = $value(16);
+__r_53[1] = $value(41);
+__r_53[2] = $value(63);
+__r_53[3] = $value(92);
+__r_53[4] = $value(117);
+__0_$o_flx = $value(__r_53);
+var __0_$o_fxs = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_54 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_55 = Object.assign(new $typed_cons.i32(1),{__type:{"con":"vec","elt":["i32",1]}});
+__r_55[0] = $value(5);
+$args.push($typed_value(__r_55,{"con":"vec","elt":["i32",1]}));
+$args.push(Object.assign(new $typed_cons.f32([0]),{__type:'f32'}));
+__r_54=$assign(__r_54,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_f32_$7__$9_arr_$L_f32_$9_1_$7__$7_());
+__0_$o_fxs = $value(__r_54);
+var __0_$o_fhy = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_56 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_57 = Object.assign(new $typed_cons.i32(1),{__type:{"con":"vec","elt":["i32",1]}});
+__r_57[0] = $value(5);
+$args.push($typed_value(__r_57,{"con":"vec","elt":["i32",1]}));
+$args.push(Object.assign(new $typed_cons.f32([0]),{__type:'f32'}));
+__r_56=$assign(__r_56,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_f32_$7__$9_arr_$L_f32_$9_1_$7__$7_());
+__0_$o_fhy = $value(__r_56);
+var __0_$o_flit = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_58 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["f32",1]}});
+var __r_59 = Object.assign(new $typed_cons.i32(1),{__type:{"con":"vec","elt":["i32",1]}});
+__r_59[0] = $value(5);
+$args.push($typed_value(__r_59,{"con":"vec","elt":["i32",1]}));
+$args.push(Object.assign(new $typed_cons.f32([0]),{__type:'f32'}));
+__r_58=$assign(__r_58,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_f32_$7__$9_arr_$L_f32_$9_1_$7__$7_());
+__0_$o_flit = $value(__r_58);
+var __0_$o_fcol = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["i32",1]}});
+var __r_60 = Object.assign([],{__dims:[0,],__type:{"con":"arr","elt":["i32",1]}});
+var __r_61 = Object.assign(new $typed_cons.i32(1),{__type:{"con":"vec","elt":["i32",1]}});
+__r_61[0] = $value(__0_$o_W);
+$args.push($typed_value(__r_61,{"con":"vec","elt":["i32",1]}));
+var __r_62 = 0;
+__r_62=$unwrap(0)-$unwrap(1);
+$args.push($typed_value(__r_62,"i32"));
+__r_60=$assign(__r_60,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_1_$7__$9_i32_$7__$9_arr_$L_i32_$9_1_$7__$7_());
+__0_$o_fcol = $value(__r_60);
+var __102_$o_x = 0;
+__102_$o_x = $value(0);
+case 32:/*loopstart_KZBNZE*/
+var __r_63 = 0;
+__r_63=Number(__102_$o_x<__0_$o_W);
+if (!__r_63){$goto=34;/*loopend_XSRHMZ*/ continue $$;}
+var __r_64 = 0;
+var __r_65 = 0;
+__r_65 = new $typed_cons.f32([__102_$o_x])[0]
+$args.push($typed_value(__r_65,"f32"));
+__r_64=$assign(__r_64,await __func_ovld_grass_JDQPVJ_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+__0_$o_ghs[__102_$o_x] = $value(__r_64);
+case 33:/*cont_IEUMKQ*/
+var __r_66 = 0;
+__r_66=$unwrap(__102_$o_x)+$unwrap(1);
+__102_$o_x = $value(__r_66);
+$goto=32;/*loopstart_KZBNZE*/ continue $$;
+case 34:/*loopend_XSRHMZ*/
+var __105_$o_k = 0;
+__105_$o_k = $value(0);
+case 35:/*loopstart_TFUCSF*/
+var __r_67 = 0;
+__r_67=Number(__105_$o_k<5);
+if (!__r_67){$goto=53;/*loopend_NAFWYX*/ continue $$;}
+var __106_$o_fx = 0;
+var __r_68 = 0;
+__r_68 = $value(__0_$o_flx[__105_$o_k]);
+__106_$o_fx = $value(__r_68);
+var __106_$o_fyi = 0;
+var __r_69 = 0;
+__r_69 = $value(__0_$o_ghs[__106_$o_fx]);
+var __r_70 = 0;
+__r_70=$unwrap(__0_$o_Hf)-$unwrap(__r_69);
+__r_70=$unwrap(__r_70)-$unwrap(3);
+var __r_71 = 0;
+__r_71 = new $typed_cons.i32([__r_70])[0]
+__106_$o_fyi = $value(__r_71);
+var __r_72 = 0;
+__r_72 = new $typed_cons.f32([__106_$o_fx])[0]
+__0_$o_fxs[__105_$o_k] = $value(__r_72);
+var __r_73 = 0;
+__r_73 = new $typed_cons.f32([__106_$o_fyi])[0]
+__0_$o_fhy[__105_$o_k] = $value(__r_73);
+var __107_$o_yy = 0;
+var __r_74 = 0;
+__r_74=$unwrap(__106_$o_fyi)-$unwrap(1);
+__107_$o_yy = $value(__r_74);
+case 36:/*loopstart_FHWVBO*/
+var __r_75 = 0;
+__r_75=$unwrap(__106_$o_fyi)+$unwrap(1);
+var __r_76 = 0;
+__r_76=Number(__107_$o_yy<=__r_75);
+if (!__r_76){$goto=41;/*loopend_VMIBRM*/ continue $$;}
+var __109_$o_xx = 0;
+var __r_77 = 0;
+__r_77=$unwrap(__106_$o_fx)-$unwrap(1);
+__109_$o_xx = $value(__r_77);
+case 37:/*loopstart_QDSFHJ*/
+var __r_78 = 0;
+__r_78=$unwrap(__106_$o_fx)+$unwrap(1);
+var __r_79 = 0;
+__r_79=Number(__109_$o_xx<=__r_78);
+if (!__r_79){$goto=39;/*loopend_AWKBLM*/ continue $$;}
+var __r_80 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_80[0] = $value(__107_$o_yy);
+__r_80[1] = $value(__109_$o_xx);
+var __r_81 = 0;
+__r_81 = new $typed_cons.u8([1])[0]
+__0_$o_flm[(0+(__r_80[1] * 1)+(__r_80[0] * 1*(__0_$o_flm.__dims[1])))] = $value(__r_81);
+case 38:/*cont_YVPNHO*/
+var __r_82 = 0;
+__r_82=$unwrap(__109_$o_xx)+$unwrap(1);
+__109_$o_xx = $value(__r_82);
+$goto=37;/*loopstart_QDSFHJ*/ continue $$;
+case 39:/*loopend_AWKBLM*/
+case 40:/*cont_RAYTBR*/
+var __r_83 = 0;
+__r_83=$unwrap(__107_$o_yy)+$unwrap(1);
+__107_$o_yy = $value(__r_83);
+$goto=36;/*loopstart_FHWVBO*/ continue $$;
+case 41:/*loopend_VMIBRM*/
+var __111_$o_yy = 0;
+var __r_84 = 0;
+__r_84=$unwrap(__106_$o_fyi)+$unwrap(2);
+__111_$o_yy = $value(__r_84);
+case 42:/*loopstart_ZIIIEU*/
+var __r_85 = 0;
+__r_85=$unwrap(__106_$o_fyi)+$unwrap(8);
+var __r_86 = 0;
+__r_86=Number(__111_$o_yy<__r_85);
+if (!__r_86){$goto=44;/*loopend_BNCFZW*/ continue $$;}
+var __r_87 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_87[0] = $value(__111_$o_yy);
+__r_87[1] = $value(__106_$o_fx);
+var __r_88 = 0;
+__r_88 = new $typed_cons.u8([2])[0]
+__0_$o_flm[(0+(__r_87[1] * 1)+(__r_87[0] * 1*(__0_$o_flm.__dims[1])))] = $value(__r_88);
+case 43:/*cont_ZDWDLO*/
+var __r_89 = 0;
+__r_89=$unwrap(__111_$o_yy)+$unwrap(1);
+__111_$o_yy = $value(__r_89);
+$goto=42;/*loopstart_ZIIIEU*/ continue $$;
+case 44:/*loopend_BNCFZW*/
+var __113_$o_xx = 0;
+var __r_90 = 0;
+__r_90=$unwrap(__106_$o_fx)-$unwrap(8);
+__113_$o_xx = $value(__r_90);
+case 45:/*loopstart_AAAZYK*/
+var __r_91 = 0;
+__r_91=$unwrap(__106_$o_fx)+$unwrap(8);
+var __r_92 = 0;
+__r_92=Number(__113_$o_xx<=__r_91);
+if (!__r_92){$goto=51;/*loopend_YNUDDP*/ continue $$;}
+var __r_93 = 0;
+var __r_94 = 0;
+__r_94=Number(__113_$o_xx>=0);
+if (!__r_94){$goto=46;/*land0_VFPEZW*/ continue $$;}
+var __r_95 = 0;
+__r_95=Number(__113_$o_xx<__0_$o_W);
+if (!__r_95){$goto=46;/*land0_VFPEZW*/ continue $$;}
+__r_93 = $value(1);
+$goto=47;/*land1_CSIBSZ*/ continue $$;
+case 46:/*land0_VFPEZW*/
+__r_93 = $value(0);
+case 47:/*land1_CSIBSZ*/
+case 48:/*condstart_POFVDB*/
+if (!__r_93){$goto=49;/*endif_NHWVNO*/ continue $$;}
+__0_$o_fcol[__113_$o_xx] = $value(__105_$o_k);
+case 49:/*endif_NHWVNO*/
+case 50:/*cont_PDKKYO*/
+var __r_96 = 0;
+__r_96=$unwrap(__113_$o_xx)+$unwrap(1);
+__113_$o_xx = $value(__r_96);
+$goto=45;/*loopstart_AAAZYK*/ continue $$;
+case 51:/*loopend_YNUDDP*/
+case 52:/*cont_OXJDHU*/
+var __r_97 = 0;
+__r_97=$unwrap(__105_$o_k)+$unwrap(1);
+__105_$o_k = $value(__r_97);
+$goto=35;/*loopstart_TFUCSF*/ continue $$;
+case 53:/*loopend_NAFWYX*/
+var __0_$o_catm = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["u8",2]}});
+var __r_98 = Object.assign([],{__dims:[0,0,],__type:{"con":"arr","elt":["u8",2]}});
+var __r_99 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_99[0] = $value(__0_$o_H);
+__r_99[1] = $value(__0_$o_W);
+$args.push($typed_value(__r_99,{"con":"vec","elt":["i32",2]}));
+var __r_100 = 0;
+__r_100 = new $typed_cons.u8([0])[0]
+$args.push($typed_value(__r_100,"u8"));
+__r_98=$assign(__r_98,await __func_ovld_make_ZRWHKG_func_$L_tup_$L_vec_$L_i32_$9_2_$7__$9_u8_$7__$9_arr_$L_u8_$9_2_$7__$7_());
+__0_$o_catm = $value(__r_98);
+var __0_$o_cgx = 0;
+__0_$o_cgx = $value(72);
+var __0_$o_cgy = 0;
+__0_$o_cgy = $value(0);
+var __118_$o_xx = 0;
+__118_$o_xx = $value(__0_$o_cgx);
+case 54:/*loopstart_BXJNKS*/
+var __r_101 = 0;
+__r_101=$unwrap(__0_$o_cgx)+$unwrap(9);
+var __r_102 = 0;
+__r_102=Number(__118_$o_xx<__r_101);
+if (!__r_102){$goto=58;/*loopend_FOPVJG*/ continue $$;}
+var __119_$o_gy = 0;
+var __r_103 = 0;
+__r_103 = $value(__0_$o_ghs[__118_$o_xx]);
+var __r_104 = 0;
+__r_104=$unwrap(__0_$o_Hf)-$unwrap(__r_103);
+var __r_105 = 0;
+__r_105 = new $typed_cons.i32([__r_104])[0]
+__119_$o_gy = $value(__r_105);
+var __r_106 = 0;
+__r_106=Number(__119_$o_gy>__0_$o_cgy);
+case 55:/*condstart_YZJUWT*/
+if (!__r_106){$goto=56;/*endif_AJHOPC*/ continue $$;}
+__0_$o_cgy = $value(__119_$o_gy);
+case 56:/*endif_AJHOPC*/
+case 57:/*cont_LDIYPN*/
+var __r_107 = 0;
+__r_107=$unwrap(__118_$o_xx)+$unwrap(1);
+__118_$o_xx = $value(__r_107);
+$goto=54;/*loopstart_BXJNKS*/ continue $$;
+case 58:/*loopend_FOPVJG*/
+var __122_$o_xx = 0;
+__122_$o_xx = $value(0);
+case 59:/*loopstart_ELKXEN*/
+var __r_108 = 0;
+__r_108=Number(__122_$o_xx<5);
+if (!__r_108){$goto=64;/*loopend_EMCUXR*/ continue $$;}
+var __124_$o_yy = 0;
+var __r_109 = 0;
+__r_109=$unwrap(0)-$unwrap(6);
+__124_$o_yy = $value(__r_109);
+case 60:/*loopstart_CZKFPW*/
+var __r_110 = 0;
+__r_110=$unwrap(0)-$unwrap(4);
+var __r_111 = 0;
+__r_111=Number(__124_$o_yy<=__r_110);
+if (!__r_111){$goto=62;/*loopend_SJJSTJ*/ continue $$;}
+var __r_112 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_113 = 0;
+__r_113=$unwrap(__0_$o_cgy)+$unwrap(__124_$o_yy);
+__r_112[0] = $value(__r_113);
+var __r_114 = 0;
+__r_114=$unwrap(__0_$o_cgx)+$unwrap(__122_$o_xx);
+__r_112[1] = $value(__r_114);
+var __r_115 = 0;
+__r_115 = new $typed_cons.u8([1])[0]
+__0_$o_catm[(0+(__r_112[1] * 1)+(__r_112[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_115);
+case 61:/*cont_KQLKST*/
+var __r_116 = 0;
+__r_116=$unwrap(__124_$o_yy)-$unwrap(1);
+__124_$o_yy = $value(__r_116);
+$goto=60;/*loopstart_CZKFPW*/ continue $$;
+case 62:/*loopend_SJJSTJ*/
+case 63:/*cont_FBJGQG*/
+var __r_117 = 0;
+__r_117=$unwrap(__122_$o_xx)+$unwrap(1);
+__122_$o_xx = $value(__r_117);
+$goto=59;/*loopstart_ELKXEN*/ continue $$;
+case 64:/*loopend_EMCUXR*/
+var __r_118 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_119 = 0;
+__r_119=$unwrap(__0_$o_cgy)-$unwrap(7);
+__r_118[0] = $value(__r_119);
+__r_118[1] = $value(__0_$o_cgx);
+var __r_120 = 0;
+__r_120 = new $typed_cons.u8([1])[0]
+__0_$o_catm[(0+(__r_118[1] * 1)+(__r_118[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_120);
+var __r_121 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_122 = 0;
+__r_122=$unwrap(__0_$o_cgy)-$unwrap(7);
+__r_121[0] = $value(__r_122);
+var __r_123 = 0;
+__r_123=$unwrap(__0_$o_cgx)+$unwrap(4);
+__r_121[1] = $value(__r_123);
+var __r_124 = 0;
+__r_124 = new $typed_cons.u8([1])[0]
+__0_$o_catm[(0+(__r_121[1] * 1)+(__r_121[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_124);
+var __r_125 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_126 = 0;
+__r_126=$unwrap(__0_$o_cgy)-$unwrap(5);
+__r_125[0] = $value(__r_126);
+var __r_127 = 0;
+__r_127=$unwrap(__0_$o_cgx)+$unwrap(1);
+__r_125[1] = $value(__r_127);
+var __r_128 = 0;
+__r_128 = new $typed_cons.u8([2])[0]
+__0_$o_catm[(0+(__r_125[1] * 1)+(__r_125[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_128);
+var __r_129 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_130 = 0;
+__r_130=$unwrap(__0_$o_cgy)-$unwrap(5);
+__r_129[0] = $value(__r_130);
+var __r_131 = 0;
+__r_131=$unwrap(__0_$o_cgx)+$unwrap(3);
+__r_129[1] = $value(__r_131);
+var __r_132 = 0;
+__r_132 = new $typed_cons.u8([2])[0]
+__0_$o_catm[(0+(__r_129[1] * 1)+(__r_129[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_132);
+var __126_$o_xx = 0;
+__126_$o_xx = $value(1);
+case 65:/*loopstart_VAHZWW*/
+var __r_133 = 0;
+__r_133=Number(__126_$o_xx<=6);
+if (!__r_133){$goto=70;/*loopend_FTQBQO*/ continue $$;}
+var __128_$o_yy = 0;
+var __r_134 = 0;
+__r_134=$unwrap(0)-$unwrap(3);
+__128_$o_yy = $value(__r_134);
+case 66:/*loopstart_APDINX*/
+var __r_135 = 0;
+__r_135=Number(__128_$o_yy<=0);
+if (!__r_135){$goto=68;/*loopend_OUQAWA*/ continue $$;}
+var __r_136 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_137 = 0;
+__r_137=$unwrap(__0_$o_cgy)+$unwrap(__128_$o_yy);
+__r_136[0] = $value(__r_137);
+var __r_138 = 0;
+__r_138=$unwrap(__0_$o_cgx)+$unwrap(__126_$o_xx);
+__r_136[1] = $value(__r_138);
+var __r_139 = 0;
+__r_139 = new $typed_cons.u8([1])[0]
+__0_$o_catm[(0+(__r_136[1] * 1)+(__r_136[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_139);
+case 67:/*cont_IUGSPJ*/
+var __r_140 = 0;
+__r_140=$unwrap(__128_$o_yy)-$unwrap(1);
+__128_$o_yy = $value(__r_140);
+$goto=66;/*loopstart_APDINX*/ continue $$;
+case 68:/*loopend_OUQAWA*/
+case 69:/*cont_TZHERV*/
+var __r_141 = 0;
+__r_141=$unwrap(__126_$o_xx)+$unwrap(1);
+__126_$o_xx = $value(__r_141);
+$goto=65;/*loopstart_VAHZWW*/ continue $$;
+case 70:/*loopend_FTQBQO*/
+var __130_$o_yy = 0;
+var __r_142 = 0;
+__r_142=$unwrap(0)-$unwrap(5);
+__130_$o_yy = $value(__r_142);
+case 71:/*loopstart_QIEIHY*/
+var __r_143 = 0;
+__r_143=Number(__130_$o_yy<=0);
+if (!__r_143){$goto=73;/*loopend_DPTMMD*/ continue $$;}
+var __r_144 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+var __r_145 = 0;
+__r_145=$unwrap(__0_$o_cgy)+$unwrap(__130_$o_yy);
+__r_144[0] = $value(__r_145);
+var __r_146 = 0;
+__r_146=$unwrap(__0_$o_cgx)+$unwrap(8);
+__r_144[1] = $value(__r_146);
+var __r_147 = 0;
+__r_147 = new $typed_cons.u8([1])[0]
+__0_$o_catm[(0+(__r_144[1] * 1)+(__r_144[0] * 1*(__0_$o_catm.__dims[1])))] = $value(__r_147);
+case 72:/*cont_WRBDYY*/
+var __r_148 = 0;
+__r_148=$unwrap(__130_$o_yy)-$unwrap(1);
+__130_$o_yy = $value(__r_148);
+$goto=71;/*loopstart_QIEIHY*/ continue $$;
+case 73:/*loopend_DPTMMD*/
+var __0_$o_cex1 = 0;
+var __r_149 = 0;
+__r_149=$unwrap(__0_$o_cgx)+$unwrap(1);
+var __r_150 = 0;
+__r_150 = new $typed_cons.f32([__r_149])[0]
+__0_$o_cex1 = $value(__r_150);
+var __0_$o_cex2 = 0;
+var __r_151 = 0;
+__r_151=$unwrap(__0_$o_cgx)+$unwrap(3);
+var __r_152 = 0;
+__r_152 = new $typed_cons.f32([__r_151])[0]
+__0_$o_cex2 = $value(__r_152);
+var __0_$o_cey = 0;
+var __r_153 = 0;
+__r_153=$unwrap(__0_$o_cgy)-$unwrap(5);
+var __r_154 = 0;
+__r_154 = new $typed_cons.f32([__r_153])[0]
+__0_$o_cey = $value(__r_154);
+var __0_$o_lms = 0;
+__0_$o_lms = $value(0);
+var __0_$o_dtm = 0;
+__0_$o_dtm = $value(16.7);
+var __0_$o_t = 0;
+__0_$o_t = $value(0);
+var __0_$o_mx = 0;
+var __r_155 = 0;
+__r_155=$unwrap(0)-$unwrap(100);
+__0_$o_mx = $value(__r_155);
+var __0_$o_my = 0;
+var __r_156 = 0;
+__r_156=$unwrap(0)-$unwrap(100);
+__0_$o_my = $value(__r_156);
+var __0_$o_idle = 0;
+__0_$o_idle = $value(0);
+var __0_$o_fr = 0;
+__0_$o_fr = $value(1200);
+var __0_$o_ssc = 0;
+__0_$o_ssc = $value(4000);
+var __0_$o_ssx = 0;
+__0_$o_ssx = $value(0);
+var __0_$o_ssy = 0;
+__0_$o_ssy = $value(0);
+case 74:/*loopstart_ZSEZTI*/
+if (!1){$goto=149;/*loopend_VYIHYG*/ continue $$;}
+var __r_157 = 0;
+var __r_158 = 0;
+__r_158 = new $typed_cons.f32([30])[0]
+$args.push($typed_value(__r_158,"f32"));
+__r_157=$assign(__r_157,await __func_ovld_fps_XFSXSA_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+var __r_159 = null;
+$args.push(Object.assign(new $typed_cons.f32([0.05]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.06]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.14]),{__type:'f32'}));
+__r_159=$assign(__r_159,await __func_ovld_background_SGFXYO_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+var __133_$o_ms = 0;
+var __r_160 = 0;
+__r_160=$assign(__r_160,await __func_ovld_millis_BCKVQM_func_$L_tup_$L__$7__$9_f64_$7_());
+var __r_161 = 0;
+__r_161 = new $typed_cons.f32([__r_160])[0]
+__133_$o_ms = $value(__r_161);
+var __r_162 = 0;
+__r_162=$unwrap(__133_$o_ms)-$unwrap(__0_$o_lms);
+__0_$o_dtm = $value(__r_162);
+var __r_163 = 0;
+__r_163=Number(__0_$o_dtm<1);
+case 75:/*condstart_VWFUKZ*/
+if (!__r_163){$goto=76;/*endif_VEZFKA*/ continue $$;}
+__0_$o_dtm = $value(1);
+case 76:/*endif_VEZFKA*/
+var __r_164 = 0;
+__r_164=Number(__0_$o_dtm>500);
+case 77:/*condstart_TZAUNP*/
+if (!__r_164){$goto=78;/*endif_GFVTTI*/ continue $$;}
+__0_$o_dtm = $value(500);
+case 78:/*endif_GFVTTI*/
+__0_$o_lms = $value(__133_$o_ms);
+var __r_165 = 0;
+__r_165=$unwrap(__133_$o_ms)*$unwrap(0.03);
+__0_$o_t = $value(__r_165);
+var __r_166 = 0;
+__r_166=$unwrap(__133_$o_ms)*$unwrap(0.03);
+var __r_167 = 0;
+__r_167 = new $typed_cons.i32([__r_166])[0]
+var __r_168 = 0;
+__r_168=$unwrap(1200)+$unwrap(__r_167);
+__0_$o_fr = $value(__r_168);
+var __133_$o_mf = 0;
+var __r_169 = 0;
+__r_169=$unwrap(__0_$o_fr)%$unwrap(5000);
+var __r_170 = 0;
+__r_170 = new $typed_cons.f32([__r_169])[0]
+__133_$o_mf = $value(__r_170);
+var __133_$o_cx = 0;
+var __r_171 = 0;
+__r_171=$unwrap(__133_$o_mf)*$unwrap(0.04);
+__r_171=$unwrap(__r_171)-$unwrap(36);
+__133_$o_cx = $value(__r_171);
+var __133_$o_ar = 0;
+var __r_172 = 0;
+__r_172=$unwrap(__133_$o_cx)-$unwrap(64);
+__r_172=$unwrap(__r_172)/$unwrap(90);
+__133_$o_ar = $value(__r_172);
+var __133_$o_cy = 0;
+var __r_173 = 0;
+__r_173=$unwrap(14)*$unwrap(__133_$o_ar);
+__r_173=$unwrap(__r_173)*$unwrap(__133_$o_ar);
+var __r_174 = 0;
+__r_174=$unwrap(20)+$unwrap(__r_173);
+__133_$o_cy = $value(__r_174);
+var __r_175 = 0;
+__r_175=Number(__0_$o_idle>3000);
+case 79:/*condstart_EJNCKJ*/
+if (!__r_175){$goto=82;/*endif_ASYJYQ*/ continue $$;}
+var __140_$o_tx = 0;
+var __r_176 = 0;
+var __r_177 = 0;
+__r_177=$unwrap(__0_$o_t)*$unwrap(0.11);
+$args.push($typed_value(__r_177,"f32"));
+__r_176=$assign(__r_176,await __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+var __r_178 = 0;
+__r_178=$unwrap(50)*$unwrap(__r_176);
+var __r_179 = 0;
+__r_179=$unwrap(64)+$unwrap(__r_178);
+__140_$o_tx = $value(__r_179);
+var __140_$o_ty = 0;
+var __r_180 = 0;
+$args.push($typed_value(__140_$o_tx,"f32"));
+__r_180=$assign(__r_180,await __func_ovld_grass_JDQPVJ_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+var __r_181 = 0;
+__r_181=$unwrap(__0_$o_Hf)-$unwrap(__r_180);
+__r_181=$unwrap(__r_181)-$unwrap(5);
+var __r_182 = 0;
+var __r_183 = 0;
+__r_183=$unwrap(__0_$o_t)*$unwrap(1.9);
+$args.push($typed_value(__r_183,"f32"));
+__r_182=$assign(__r_182,await __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+__r_182=$unwrap(__r_182)*$unwrap(0.8);
+__r_181=$unwrap(__r_181)+$unwrap(__r_182);
+__140_$o_ty = $value(__r_181);
+var __140_$o_kk = 0;
+var __r_184 = 0;
+__r_184=$unwrap(__0_$o_dtm)*$unwrap(0.0018);
+__140_$o_kk = $value(__r_184);
+var __r_185 = 0;
+__r_185=Number(__140_$o_kk>0.6);
+case 80:/*condstart_WGLTWO*/
+if (!__r_185){$goto=81;/*endif_JVIAIX*/ continue $$;}
+__140_$o_kk = $value(0.6);
+case 81:/*endif_JVIAIX*/
+var __r_186 = 0;
+__r_186=$unwrap(__140_$o_tx)-$unwrap(__0_$o_mx);
+__r_186=$unwrap(__r_186)*$unwrap(__140_$o_kk);
+var __r_187 = 0;
+__r_187=$unwrap(__0_$o_mx)+$unwrap(__r_186);
+__0_$o_mx = $value(__r_187);
+var __r_188 = 0;
+__r_188=$unwrap(__140_$o_ty)-$unwrap(__0_$o_my);
+__r_188=$unwrap(__r_188)*$unwrap(__140_$o_kk);
+var __r_189 = 0;
+__r_189=$unwrap(__0_$o_my)+$unwrap(__r_188);
+__0_$o_my = $value(__r_189);
+case 82:/*endif_ASYJYQ*/
+var __143_$o_k = 0;
+__143_$o_k = $value(0);
+case 83:/*loopstart_DZEVAP*/
+var __r_190 = 0;
+__r_190=Number(__143_$o_k<5);
+if (!__r_190){$goto=85;/*loopend_QAAQFZ*/ continue $$;}
+var __144_$o_ldx = 0;
+var __r_191 = 0;
+__r_191 = $value(__0_$o_fxs[__143_$o_k]);
+__r_191=$unwrap(__r_191)-$unwrap(__0_$o_mx);
+__144_$o_ldx = $value(__r_191);
+var __144_$o_ldy = 0;
+var __r_192 = 0;
+__r_192 = $value(__0_$o_fhy[__143_$o_k]);
+__r_192=$unwrap(__r_192)-$unwrap(__0_$o_my);
+__144_$o_ldy = $value(__r_192);
+var __144_$o_ld2 = 0;
+var __r_193 = 0;
+__r_193=$unwrap(__144_$o_ldx)*$unwrap(__144_$o_ldx);
+var __r_194 = 0;
+__r_194=$unwrap(__144_$o_ldy)*$unwrap(__144_$o_ldy);
+__r_193=$unwrap(__r_193)+$unwrap(__r_194);
+__144_$o_ld2 = $value(__r_193);
+var __r_195 = 0;
+__r_195=$unwrap(__144_$o_ld2)*$unwrap(0.03);
+var __r_196 = 0;
+__r_196=$unwrap(1)+$unwrap(__r_195);
+var __r_197 = 0;
+__r_197=$unwrap(0.9)/$unwrap(__r_196);
+__0_$o_flit[__143_$o_k] = $value(__r_197);
+case 84:/*cont_GMAIGE*/
+var __r_198 = 0;
+__r_198=$unwrap(__143_$o_k)+$unwrap(1);
+__143_$o_k = $value(__r_198);
+$goto=83;/*loopstart_DZEVAP*/ continue $$;
+case 85:/*loopend_QAAQFZ*/
+var __r_199 = 0;
+__r_199=$unwrap(__0_$o_ssc)-$unwrap(__0_$o_dtm);
+__0_$o_ssc = $value(__r_199);
+var __r_200 = 0;
+__r_200=$unwrap(0)-$unwrap(233);
+var __r_201 = 0;
+__r_201=Number(__0_$o_ssc<=__r_200);
+case 86:/*condstart_NBJEUL*/
+if (!__r_201){$goto=87;/*endif_QMWHLM*/ continue $$;}
+var __r_202 = 0;
+__r_202=$assign(__r_202,await __func_ovld_random_RKGPJC_func_$L_tup_$L__$7__$9_f32_$7_());
+__r_202=$unwrap(__r_202)*$unwrap(10000);
+var __r_203 = 0;
+__r_203=$unwrap(4000)+$unwrap(__r_202);
+__0_$o_ssc = $value(__r_203);
+var __r_204 = 0;
+__r_204=$assign(__r_204,await __func_ovld_random_RKGPJC_func_$L_tup_$L__$7__$9_f32_$7_());
+__r_204=$unwrap(__r_204)*$unwrap(90);
+__r_204=$unwrap(__r_204)+$unwrap(5);
+__0_$o_ssx = $value(__r_204);
+var __r_205 = 0;
+__r_205=$assign(__r_205,await __func_ovld_random_RKGPJC_func_$L_tup_$L__$7__$9_f32_$7_());
+__r_205=$unwrap(__r_205)*$unwrap(22);
+__r_205=$unwrap(__r_205)+$unwrap(4);
+__0_$o_ssy = $value(__r_205);
+case 87:/*endif_QMWHLM*/
+var __133_$o_head = 0;
+__133_$o_head = $value(0);
+var __133_$o_tail = 0;
+__133_$o_tail = $value(0);
+var __r_206 = 0;
+__r_206=Number(__0_$o_ssc<=0);
+case 88:/*condstart_THSWBX*/
+if (!__r_206){$goto=91;/*endif_ZGOVYA*/ continue $$;}
+var __148_$o_age = 0;
+var __r_207 = 0;
+__r_207=$unwrap(0)-$unwrap(__0_$o_ssc);
+__r_207=$unwrap(__r_207)*$unwrap(0.06);
+__148_$o_age = $value(__r_207);
+var __r_208 = 0;
+__r_208=$unwrap(__148_$o_age)*$unwrap(2.6);
+__133_$o_head = $value(__r_208);
+var __r_209 = 0;
+__r_209=$unwrap(__133_$o_head)-$unwrap(11);
+__133_$o_tail = $value(__r_209);
+var __r_210 = 0;
+__r_210=Number(__133_$o_tail<0);
+case 89:/*condstart_SQZMTO*/
+if (!__r_210){$goto=90;/*endif_PBXWYW*/ continue $$;}
+__133_$o_tail = $value(0);
+case 90:/*endif_PBXWYW*/
+case 91:/*endif_ZGOVYA*/
+var __151_$o_y = 0;
+__151_$o_y = $value(0);
+case 92:/*loopstart_PZPPYN*/
+var __r_211 = 0;
+__r_211=Number(__151_$o_y<__0_$o_H);
+if (!__r_211){$goto=142;/*loopend_ENGFBT*/ continue $$;}
+var __152_$o_fy = 0;
+var __r_212 = 0;
+__r_212 = new $typed_cons.f32([__151_$o_y])[0]
+__152_$o_fy = $value(__r_212);
+var __153_$o_x = 0;
+__153_$o_x = $value(0);
+case 93:/*loopstart_YQSONF*/
+var __r_213 = 0;
+__r_213=Number(__153_$o_x<__0_$o_W);
+if (!__r_213){$goto=140;/*loopend_BUCQFR*/ continue $$;}
+var __154_$o_fx = 0;
+var __r_214 = 0;
+__r_214 = new $typed_cons.f32([__153_$o_x])[0]
+__154_$o_fx = $value(__r_214);
+var __154_$o_b = 0;
+var __r_215 = 0;
+__r_215=$unwrap(__152_$o_fy)/$unwrap(__0_$o_Hf);
+__r_215=$unwrap(__r_215)*$unwrap(0.22);
+var __r_216 = 0;
+__r_216=$unwrap(0.1)+$unwrap(__r_215);
+__154_$o_b = $value(__r_216);
+var __154_$o_dx = 0;
+var __r_217 = 0;
+__r_217=$unwrap(__154_$o_fx)-$unwrap(__133_$o_cx);
+__154_$o_dx = $value(__r_217);
+var __154_$o_dy = 0;
+var __r_218 = 0;
+__r_218=$unwrap(__152_$o_fy)-$unwrap(__133_$o_cy);
+__154_$o_dy = $value(__r_218);
+var __154_$o_d2 = 0;
+var __r_219 = 0;
+__r_219=$unwrap(__154_$o_dx)*$unwrap(__154_$o_dx);
+var __r_220 = 0;
+__r_220=$unwrap(__154_$o_dy)*$unwrap(__154_$o_dy);
+__r_219=$unwrap(__r_219)+$unwrap(__r_220);
+__154_$o_d2 = $value(__r_219);
+var __154_$o_ex = 0;
+var __r_221 = 0;
+__r_221=$unwrap(__133_$o_cx)+$unwrap(7);
+var __r_222 = 0;
+__r_222=$unwrap(__154_$o_fx)-$unwrap(__r_221);
+__154_$o_ex = $value(__r_222);
+var __154_$o_ey = 0;
+var __r_223 = 0;
+__r_223=$unwrap(__133_$o_cy)-$unwrap(3);
+var __r_224 = 0;
+__r_224=$unwrap(__152_$o_fy)-$unwrap(__r_223);
+__154_$o_ey = $value(__r_224);
+var __154_$o_bd = 0;
+var __r_225 = 0;
+__r_225=$unwrap(__154_$o_ex)*$unwrap(__154_$o_ex);
+var __r_226 = 0;
+__r_226=$unwrap(__154_$o_ey)*$unwrap(__154_$o_ey);
+__r_225=$unwrap(__r_225)+$unwrap(__r_226);
+__154_$o_bd = $value(__r_225);
+var __r_227 = 0;
+__r_227=Number(__154_$o_bd>225);
+case 94:/*condstart_KPCRXR*/
+if (!__r_227){$goto=95;/*endif_XPGDYK*/ continue $$;}
+var __r_228 = 0;
+__r_228=$unwrap(__154_$o_d2)*$unwrap(0.006);
+var __r_229 = 0;
+__r_229=$unwrap(1)+$unwrap(__r_228);
+var __r_230 = 0;
+__r_230=$unwrap(0.6)/$unwrap(__r_229);
+var __r_231 = 0;
+__r_231=$unwrap(__154_$o_b)+$unwrap(__r_230);
+__154_$o_b = $value(__r_231);
+case 95:/*endif_XPGDYK*/
+var __r_232 = 0;
+__r_232 = $value(__0_$o_ghs[__153_$o_x]);
+var __r_233 = 0;
+__r_233=$unwrap(__0_$o_Hf)-$unwrap(__r_232);
+var __r_234 = 0;
+__r_234=Number(__152_$o_fy>__r_233);
+case 96:/*condstart_WDQMVQ*/
+if (!__r_234){$goto=97;/*endif_GYJZCK*/ continue $$;}
+__154_$o_b = $value(0.03);
+case 97:/*endif_GYJZCK*/
+var __r_235 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_235[0] = $value(__151_$o_y);
+__r_235[1] = $value(__153_$o_x);
+var __r_236 = 0;
+__r_236 = $value(__0_$o_catm[(0+(__r_235[1] * 1)+(__r_235[0] * 1*(__0_$o_catm.__dims[1])))]);
+var __r_237 = 0;
+__r_237 = new $typed_cons.i32([__r_236])[0]
+var __r_238 = 0;
+__r_238=Number(__r_237==1);
+case 98:/*condstart_ADBOJB*/
+if (!__r_238){$goto=99;/*endif_UNYYFX*/ continue $$;}
+__154_$o_b = $value(0);
+$goto=104;/*condend_HLPLAD*/ continue $$;
+case 99:/*endif_UNYYFX*/
+var __r_239 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_239[0] = $value(__151_$o_y);
+__r_239[1] = $value(__153_$o_x);
+var __r_240 = 0;
+__r_240 = $value(__0_$o_catm[(0+(__r_239[1] * 1)+(__r_239[0] * 1*(__0_$o_catm.__dims[1])))]);
+var __r_241 = 0;
+__r_241 = new $typed_cons.i32([__r_240])[0]
+var __r_242 = 0;
+__r_242=Number(__r_241==2);
+case 100:/*condstart_IIOGSW*/
+if (!__r_242){$goto=103;/*endif_PFPKGI*/ continue $$;}
+var __162_$o_elx = 0;
+var __r_243 = 0;
+__r_243=$unwrap(__0_$o_mx)-$unwrap(__0_$o_cex1);
+__162_$o_elx = $value(__r_243);
+var __r_244 = 0;
+__r_244=$unwrap(__0_$o_cgx)+$unwrap(3);
+var __r_245 = 0;
+__r_245=Number(__153_$o_x==__r_244);
+case 101:/*condstart_GENESI*/
+if (!__r_245){$goto=102;/*endif_RUXVBF*/ continue $$;}
+var __r_246 = 0;
+__r_246=$unwrap(__0_$o_mx)-$unwrap(__0_$o_cex2);
+__162_$o_elx = $value(__r_246);
+case 102:/*endif_RUXVBF*/
+var __162_$o_ely = 0;
+var __r_247 = 0;
+__r_247=$unwrap(__0_$o_my)-$unwrap(__0_$o_cey);
+__162_$o_ely = $value(__r_247);
+var __162_$o_el2 = 0;
+var __r_248 = 0;
+__r_248=$unwrap(__162_$o_elx)*$unwrap(__162_$o_elx);
+var __r_249 = 0;
+__r_249=$unwrap(__162_$o_ely)*$unwrap(__162_$o_ely);
+__r_248=$unwrap(__r_248)+$unwrap(__r_249);
+__162_$o_el2 = $value(__r_248);
+var __r_250 = 0;
+__r_250=$unwrap(__162_$o_el2)*$unwrap(0.02);
+var __r_251 = 0;
+__r_251=$unwrap(1)+$unwrap(__r_250);
+var __r_252 = 0;
+__r_252=$unwrap(0.9)/$unwrap(__r_251);
+__154_$o_b = $value(__r_252);
+case 103:/*endif_PFPKGI*/
+case 104:/*condend_HLPLAD*/
+var __r_253 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_253[0] = $value(__151_$o_y);
+__r_253[1] = $value(__153_$o_x);
+var __r_254 = 0;
+__r_254 = $value(__0_$o_flm[(0+(__r_253[1] * 1)+(__r_253[0] * 1*(__0_$o_flm.__dims[1])))]);
+var __r_255 = 0;
+__r_255 = new $typed_cons.i32([__r_254])[0]
+var __r_256 = 0;
+__r_256=Number(__r_255==1);
+case 105:/*condstart_LBZSWQ*/
+if (!__r_256){$goto=106;/*endif_ELGJOI*/ continue $$;}
+__154_$o_b = $value(0.8);
+$goto=109;/*condend_FNYTUF*/ continue $$;
+case 106:/*endif_ELGJOI*/
+var __r_257 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_257[0] = $value(__151_$o_y);
+__r_257[1] = $value(__153_$o_x);
+var __r_258 = 0;
+__r_258 = $value(__0_$o_flm[(0+(__r_257[1] * 1)+(__r_257[0] * 1*(__0_$o_flm.__dims[1])))]);
+var __r_259 = 0;
+__r_259 = new $typed_cons.i32([__r_258])[0]
+var __r_260 = 0;
+__r_260=Number(__r_259==2);
+case 107:/*condstart_HSPCBO*/
+if (!__r_260){$goto=108;/*endif_TTXLJS*/ continue $$;}
+__154_$o_b = $value(0.42);
+case 108:/*endif_TTXLJS*/
+case 109:/*condend_FNYTUF*/
+var __154_$o_k = 0;
+var __r_261 = 0;
+__r_261 = $value(__0_$o_fcol[__153_$o_x]);
+__154_$o_k = $value(__r_261);
+var __r_262 = 0;
+__r_262=Number(__154_$o_k>=0);
+case 110:/*condstart_DKREUQ*/
+if (!__r_262){$goto=111;/*endif_VHGOLN*/ continue $$;}
+var __170_$o_fdx = 0;
+var __r_263 = 0;
+__r_263 = $value(__0_$o_fxs[__154_$o_k]);
+var __r_264 = 0;
+__r_264=$unwrap(__154_$o_fx)-$unwrap(__r_263);
+__170_$o_fdx = $value(__r_264);
+var __170_$o_fdy = 0;
+var __r_265 = 0;
+__r_265 = $value(__0_$o_fhy[__154_$o_k]);
+var __r_266 = 0;
+__r_266=$unwrap(__152_$o_fy)-$unwrap(__r_265);
+__170_$o_fdy = $value(__r_266);
+var __170_$o_fd2 = 0;
+var __r_267 = 0;
+__r_267=$unwrap(__170_$o_fdx)*$unwrap(__170_$o_fdx);
+var __r_268 = 0;
+__r_268=$unwrap(__170_$o_fdy)*$unwrap(__170_$o_fdy);
+__r_267=$unwrap(__r_267)+$unwrap(__r_268);
+__170_$o_fd2 = $value(__r_267);
+var __r_269 = 0;
+__r_269 = $value(__0_$o_flit[__154_$o_k]);
+__r_269=$unwrap(__r_269)*$unwrap(0.8);
+var __r_270 = 0;
+__r_270=$unwrap(__170_$o_fd2)*$unwrap(0.15);
+var __r_271 = 0;
+__r_271=$unwrap(1)+$unwrap(__r_270);
+__r_269=$unwrap(__r_269)/$unwrap(__r_271);
+var __r_272 = 0;
+__r_272=$unwrap(__154_$o_b)+$unwrap(__r_269);
+__154_$o_b = $value(__r_272);
+case 111:/*endif_VHGOLN*/
+var __154_$o_lx = 0;
+var __r_273 = 0;
+__r_273=$unwrap(__154_$o_fx)-$unwrap(__0_$o_mx);
+__154_$o_lx = $value(__r_273);
+var __154_$o_ly = 0;
+var __r_274 = 0;
+__r_274=$unwrap(__152_$o_fy)-$unwrap(__0_$o_my);
+__154_$o_ly = $value(__r_274);
+var __r_275 = 0;
+__r_275=$unwrap(__154_$o_lx)*$unwrap(__154_$o_lx);
+var __r_276 = 0;
+__r_276=$unwrap(__154_$o_ly)*$unwrap(__154_$o_ly);
+__r_275=$unwrap(__r_275)+$unwrap(__r_276);
+__r_275=$unwrap(__r_275)*$unwrap(0.08);
+var __r_277 = 0;
+__r_277=$unwrap(1)+$unwrap(__r_275);
+var __r_278 = 0;
+__r_278=$unwrap(0.9)/$unwrap(__r_277);
+var __r_279 = 0;
+__r_279=$unwrap(__154_$o_b)+$unwrap(__r_278);
+__154_$o_b = $value(__r_279);
+var __154_$o_ex = 0;
+var __r_280 = 0;
+__r_280=$unwrap(__133_$o_cx)+$unwrap(7);
+var __r_281 = 0;
+__r_281=$unwrap(__154_$o_fx)-$unwrap(__r_280);
+__154_$o_ex = $value(__r_281);
+var __154_$o_ey = 0;
+var __r_282 = 0;
+__r_282=$unwrap(__133_$o_cy)-$unwrap(3);
+var __r_283 = 0;
+__r_283=$unwrap(__152_$o_fy)-$unwrap(__r_282);
+__154_$o_ey = $value(__r_283);
+var __r_284 = 0;
+var __r_285 = 0;
+__r_285=Number(__154_$o_d2<324);
+if (!__r_285){$goto=112;/*land0_ECPXQB*/ continue $$;}
+var __r_286 = 0;
+__r_286=$unwrap(__154_$o_ex)*$unwrap(__154_$o_ex);
+var __r_287 = 0;
+__r_287=$unwrap(__154_$o_ey)*$unwrap(__154_$o_ey);
+__r_286=$unwrap(__r_286)+$unwrap(__r_287);
+var __r_288 = 0;
+__r_288=Number(__r_286>225);
+if (!__r_288){$goto=112;/*land0_ECPXQB*/ continue $$;}
+__r_284 = $value(1);
+$goto=113;/*land1_HKSJCY*/ continue $$;
+case 112:/*land0_ECPXQB*/
+__r_284 = $value(0);
+case 113:/*land1_HKSJCY*/
+case 114:/*condstart_LEGAFT*/
+if (!__r_284){$goto=115;/*endif_XKNPRQ*/ continue $$;}
+__154_$o_b = $value(1);
+case 115:/*endif_XKNPRQ*/
+var __r_289 = 0;
+var __r_290 = 0;
+__r_290=Number(__0_$o_ssc<=0);
+if (!__r_290){$goto=116;/*land0_UINGCY*/ continue $$;}
+var __r_291 = 0;
+__r_291=Number(__152_$o_fy<48);
+if (!__r_291){$goto=116;/*land0_UINGCY*/ continue $$;}
+__r_289 = $value(1);
+$goto=117;/*land1_OGJIHN*/ continue $$;
+case 116:/*land0_UINGCY*/
+__r_289 = $value(0);
+case 117:/*land1_OGJIHN*/
+case 118:/*condstart_YMMDMP*/
+if (!__r_289){$goto=123;/*endif_KHNWTA*/ continue $$;}
+var __174_$o_px = 0;
+var __r_292 = 0;
+__r_292=$unwrap(__154_$o_fx)-$unwrap(__0_$o_ssx);
+__174_$o_px = $value(__r_292);
+var __174_$o_py = 0;
+var __r_293 = 0;
+__r_293=$unwrap(__152_$o_fy)-$unwrap(__0_$o_ssy);
+__174_$o_py = $value(__r_293);
+var __174_$o_u = 0;
+var __r_294 = 0;
+__r_294=$unwrap(__174_$o_px)*$unwrap(0.866);
+var __r_295 = 0;
+__r_295=$unwrap(__174_$o_py)*$unwrap(0.5);
+__r_294=$unwrap(__r_294)+$unwrap(__r_295);
+__174_$o_u = $value(__r_294);
+var __174_$o_v = 0;
+var __r_296 = 0;
+__r_296=$unwrap(0)-$unwrap(__174_$o_px);
+__r_296=$unwrap(__r_296)*$unwrap(0.5);
+var __r_297 = 0;
+__r_297=$unwrap(__174_$o_py)*$unwrap(0.866);
+__r_296=$unwrap(__r_296)+$unwrap(__r_297);
+__174_$o_v = $value(__r_296);
+var __r_298 = 0;
+var __r_299 = 0;
+__r_299=Number(__174_$o_u>__133_$o_tail);
+if (!__r_299){$goto=119;/*land0_RQPNCH*/ continue $$;}
+var __r_300 = 0;
+__r_300=Number(__174_$o_u<__133_$o_head);
+if (!__r_300){$goto=119;/*land0_RQPNCH*/ continue $$;}
+__r_298 = $value(1);
+$goto=120;/*land1_PWFHDD*/ continue $$;
+case 119:/*land0_RQPNCH*/
+__r_298 = $value(0);
+case 120:/*land1_PWFHDD*/
+case 121:/*condstart_OUTKXT*/
+if (!__r_298){$goto=122;/*endif_UEDAEA*/ continue $$;}
+var __176_$o_fade = 0;
+var __r_301 = 0;
+__r_301=$unwrap(__174_$o_u)-$unwrap(__133_$o_tail);
+__r_301=$unwrap(__r_301)/$unwrap(11);
+__176_$o_fade = $value(__r_301);
+var __r_302 = 0;
+__r_302=$unwrap(__176_$o_fade)*$unwrap(__176_$o_fade);
+__r_302=$unwrap(__r_302)*$unwrap(1.4);
+var __r_303 = 0;
+__r_303=$unwrap(__174_$o_v)*$unwrap(__174_$o_v);
+__r_303=$unwrap(__r_303)*$unwrap(0.6);
+var __r_304 = 0;
+__r_304=$unwrap(1)+$unwrap(__r_303);
+__r_302=$unwrap(__r_302)/$unwrap(__r_304);
+var __r_305 = 0;
+__r_305=$unwrap(__154_$o_b)+$unwrap(__r_302);
+__154_$o_b = $value(__r_305);
+case 122:/*endif_UEDAEA*/
+case 123:/*endif_KHNWTA*/
+var __154_$o_ph = 0;
+var __r_306 = Object.assign(new $typed_cons.i32(2),{__type:{"con":"vec","elt":["i32",2]}});
+__r_306[0] = $value(__151_$o_y);
+__r_306[1] = $value(__153_$o_x);
+var __r_307 = 0;
+__r_307 = $value(__0_$o_stars[(0+(__r_306[1] * 1)+(__r_306[0] * 1*(__0_$o_stars.__dims[1])))]);
+__154_$o_ph = $value(__r_307);
+var __r_308 = 0;
+var __r_309 = 0;
+__r_309=Number(__154_$o_ph>0);
+if (!__r_309){$goto=124;/*land0_WNMCAF*/ continue $$;}
+var __r_310 = 0;
+__r_310=Number(__154_$o_d2>400);
+if (!__r_310){$goto=124;/*land0_WNMCAF*/ continue $$;}
+__r_308 = $value(1);
+$goto=125;/*land1_RZTAWT*/ continue $$;
+case 124:/*land0_WNMCAF*/
+__r_308 = $value(0);
+case 125:/*land1_RZTAWT*/
+case 126:/*condstart_EOMVJP*/
+if (!__r_308){$goto=127;/*endif_DVDLUV*/ continue $$;}
+var __178_$o_tw = 0;
+var __r_311 = 0;
+var __r_312 = 0;
+__r_312=$unwrap(__0_$o_t)*$unwrap(1.7);
+__r_312=$unwrap(__r_312)+$unwrap(__154_$o_ph);
+$args.push($typed_value(__r_312,"f32"));
+__r_311=$assign(__r_311,await __func_ovld_sin_AFDBKS_func_$L_tup_$L_f32_$7__$9_f32_$7_());
+__r_311=$unwrap(__r_311)*$unwrap(0.5);
+__r_311=$unwrap(__r_311)+$unwrap(0.5);
+__178_$o_tw = $value(__r_311);
+var __r_313 = 0;
+__r_313=$unwrap(__178_$o_tw)*$unwrap(__178_$o_tw);
+__r_313=$unwrap(__r_313)*$unwrap(__178_$o_tw);
+__r_313=$unwrap(__r_313)*$unwrap(__178_$o_tw);
+__r_313=$unwrap(__r_313)*$unwrap(0.7);
+var __r_314 = 0;
+__r_314=$unwrap(__154_$o_b)+$unwrap(__r_313);
+__154_$o_b = $value(__r_314);
+case 127:/*endif_DVDLUV*/
+var __154_$o_th = 0;
+var __r_315 = 0;
+__r_315=$unwrap(__151_$o_y)%$unwrap(8);
+__r_315=$unwrap(__r_315)*$unwrap(8);
+var __r_316 = 0;
+__r_316=$unwrap(__153_$o_x)%$unwrap(8);
+__r_315=$unwrap(__r_315)+$unwrap(__r_316);
+var __r_317 = 0;
+__r_317 = $value(__0_$o_bayer[__r_315]);
+__r_317=$unwrap(__r_317)+$unwrap(0.5);
+__r_317=$unwrap(__r_317)/$unwrap(64);
+__154_$o_th = $value(__r_317);
+var __154_$o_lv = 0;
+var __r_318 = 0;
+__r_318=$unwrap(__154_$o_b)*$unwrap(3);
+__r_318=$unwrap(__r_318)+$unwrap(__154_$o_th);
+var __r_319 = 0;
+__r_319 = new $typed_cons.i32([__r_318])[0]
+__154_$o_lv = $value(__r_319);
+var __r_320 = 0;
+__r_320=Number(__154_$o_lv>3);
+if (!__r_320){$goto=128;/*meq_OHOPMC*/ continue $$;}
+__154_$o_lv = $value(3);
+case 128:/*meq_OHOPMC*/
+var __r_321 = 0;
+__r_321=Number(__154_$o_lv<0);
+if (!__r_321){$goto=129;/*meq_FAIKPF*/ continue $$;}
+__154_$o_lv = $value(0);
+case 129:/*meq_FAIKPF*/
+var __r_322 = 0;
+__r_322=Number(__154_$o_lv==0);
+case 130:/*condstart_LKUWBE*/
+if (!__r_322){$goto=131;/*endif_XWILCY*/ continue $$;}
+var __r_323 = null;
+$args.push(Object.assign(new $typed_cons.f32([0.05]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.06]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.14]),{__type:'f32'}));
+__r_323=$assign(__r_323,await __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+$goto=138;/*condend_VUDNOP*/ continue $$;
+case 131:/*endif_XWILCY*/
+var __r_324 = 0;
+__r_324=Number(__154_$o_lv==1);
+case 132:/*condstart_JMYEJP*/
+if (!__r_324){$goto=133;/*endif_OYLWGP*/ continue $$;}
+var __r_325 = null;
+$args.push(Object.assign(new $typed_cons.f32([0.17]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.27]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.4]),{__type:'f32'}));
+__r_325=$assign(__r_325,await __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+$goto=137;/*condend_IJDLBH*/ continue $$;
+case 133:/*endif_OYLWGP*/
+var __r_326 = 0;
+__r_326=Number(__154_$o_lv==2);
+case 134:/*condstart_LDUHUS*/
+if (!__r_326){$goto=135;/*endif_SLPZYC*/ continue $$;}
+var __r_327 = null;
+$args.push(Object.assign(new $typed_cons.f32([0.56]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.7]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.82]),{__type:'f32'}));
+__r_327=$assign(__r_327,await __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+$goto=136;/*condend_XGWVOA*/ continue $$;
+case 135:/*endif_SLPZYC*/
+var __r_328 = null;
+$args.push(Object.assign(new $typed_cons.f32([0.96]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.9]),{__type:'f32'}));
+$args.push(Object.assign(new $typed_cons.f32([0.74]),{__type:'f32'}));
+__r_328=$assign(__r_328,await __func_ovld_stroke_RJRKHS_func_$L_tup_$L_f32_$9_f32_$9_f32_$7__$9_void_$7_());
+case 136:/*condend_XGWVOA*/
+case 137:/*condend_IJDLBH*/
+case 138:/*condend_VUDNOP*/
+var __r_329 = null;
+var __r_330 = 0;
+__r_330=$unwrap(__153_$o_x)*$unwrap(__0_$o_scl);
+var __r_331 = 0;
+__r_331 = new $typed_cons.f32([__r_330])[0]
+$args.push($typed_value(__r_331,"f32"));
+var __r_332 = 0;
+__r_332=$unwrap(__151_$o_y)*$unwrap(__0_$o_scl);
+var __r_333 = 0;
+__r_333 = new $typed_cons.f32([__r_332])[0]
+$args.push($typed_value(__r_333,"f32"));
+__r_329=$assign(__r_329,await __func_ovld_point_JXIAQS_func_$L_tup_$L_f32_$9_f32_$7__$9_void_$7_());
+case 139:/*cont_BKJHAS*/
+var __r_334 = 0;
+__r_334=$unwrap(__153_$o_x)+$unwrap(1);
+__153_$o_x = $value(__r_334);
+$goto=93;/*loopstart_YQSONF*/ continue $$;
+case 140:/*loopend_BUCQFR*/
+case 141:/*cont_IHEKXY*/
+var __r_335 = 0;
+__r_335=$unwrap(__151_$o_y)+$unwrap(1);
+__151_$o_y = $value(__r_335);
+$goto=92;/*loopstart_PZPPYN*/ continue $$;
+case 142:/*loopend_ENGFBT*/
+var __133_$o_e = null;
+var __r_336 = null;
+__r_336=$assign(__r_336,await __func_ovld_poll_PCIYSJ_func_$L_tup_$L__$7__$9_22_$o_Event_$7_());
+__133_$o_e = $value(__r_336);
+var __r_337 = 0;
+__r_337 = $value(0);
+var __r_338 = 0;
+__r_338 = $value(__133_$o_e["type"]);
+var __r_339 = 0;
+__r_339=Number(__r_338==win_$o_MOUSE_MOVED);
+if (!__r_339){$goto=143;/*lor_SRVWSH*/ continue $$;}
+__r_337 = $value(1);
+$goto=144;/*lor_YGWRJJ*/ continue $$;
+case 143:/*lor_SRVWSH*/
+var __r_340 = 0;
+__r_340 = $value(__133_$o_e["type"]);
+var __r_341 = 0;
+__r_341=Number(__r_340==win_$o_MOUSE_PRESSED);
+if (!__r_341){$goto=144;/*lor_YGWRJJ*/ continue $$;}
+__r_337 = $value(1);
+case 144:/*lor_YGWRJJ*/
+case 145:/*condstart_JXRYMK*/
+if (!__r_337){$goto=146;/*endif_ECCEHO*/ continue $$;}
+var __r_342 = 0;
+__r_342 = $value(__133_$o_e["x"]);
+var __r_343 = 0;
+__r_343 = new $typed_cons.f32([__r_342])[0]
+var __r_344 = 0;
+__r_344 = new $typed_cons.f32([__0_$o_scl])[0]
+__r_343=$unwrap(__r_343)/$unwrap(__r_344);
+__0_$o_mx = $value(__r_343);
+var __r_345 = 0;
+__r_345 = $value(__133_$o_e["y"]);
+var __r_346 = 0;
+__r_346 = new $typed_cons.f32([__r_345])[0]
+var __r_347 = 0;
+__r_347 = new $typed_cons.f32([__0_$o_scl])[0]
+__r_346=$unwrap(__r_346)/$unwrap(__r_347);
+__0_$o_my = $value(__r_346);
+__0_$o_idle = $value(0);
+$goto=147;/*condend_XBKTUK*/ continue $$;
+case 146:/*endif_ECCEHO*/
+var __r_348 = 0;
+__r_348=$unwrap(__0_$o_idle)+$unwrap(__0_$o_dtm);
+__0_$o_idle = $value(__r_348);
+case 147:/*condend_XBKTUK*/
+case 148:/*cont_FJPIGL*/
+$goto=74;/*loopstart_ZSEZTI*/ continue $$;
+case 149:/*loopend_VYIHYG*/
+default:$goto=0;break;}}})
+if (!globalThis.__dh_intern_module) globalThis['FRSHCL']();
+</script>
+</body>
+</html>
