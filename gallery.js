@@ -28,7 +28,7 @@ module.exports=(dir,html,url)=>{
  const p=Math.min(pages,Math.max(1,parseInt(url.searchParams.get('page'))||1))
  const link=(room,n=1)=>'/?room='+encodeURIComponent(room)+'&amp;page='+n+'#collection'
  const rooms=['',...new Set(works.map(w=>w.type))].map(r=>`<a href="${link(r)}" ${r===group?'aria-current="page"':''}>${esc(r||'全部')}</a>`).join('')
- const list=filtered.slice((p-1)*12,p*12).map(w=>`<a class="piece" href="/${encodeURIComponent(w.file)}"><div class="print ${['windows','walls','quilt','grow'].includes(w.slug)?'whole':''}">${cover(w)}</div><div class="tag"><small>${num(w.id)}</small><strong>${esc(w.title)}</strong><em>${esc(w.en)}</em></div></a>`).join('')
+ const list=filtered.slice((p-1)*12,p*12).map(w=>`<a class="piece" href="/${encodeURIComponent(w.file)}"><div class="print ${['windows','walls','quilt','grow','lantern'].includes(w.slug)?'whole':''}">${cover(w)}</div><div class="tag"><small>${num(w.id)}</small><strong>${esc(w.title)}</strong><em>${esc(w.en)}</em></div></a>`).join('')
  const pager=pages>1?`<div class="pager">${p>1?`<a href="${link(group,p-1)}">← 上一页</a>`:'<span></span>'} ${p} / ${pages} ${p<pages?`<a href="${link(group,p+1)}">下一页 →</a>`:'<span></span>'}</div>`:''
  return html.replace('<!--GALLERY-->',()=>`<div class="heading"><h2>馆藏 <sup>${num(works.length)}</sup></h2><nav>${rooms}</nav></div><div class="grid">${list}</div>${pager}`)
 }
