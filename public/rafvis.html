@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>rAF 在看不见的标签页里还跑不跑 · 一秒一行的账本</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #101226; color: #dfe6ff; font: 14px/1.6 ui-monospace, Menlo, monospace; padding: 24px; max-width: 900px; }
+  h1 { font: 600 18px/1.4 system-ui, sans-serif; color: #9fb0e8; margin: 0 0 12px; }
+  p.note { color: #8e9bc7; margin: 0 0 12px; }
+  .sum { white-space: pre; color: #dfe6ff; }
+  .gap { white-space: pre; color: #e6c9a0; font-size: 12px; }
+  .row { white-space: pre; color: #9fd8b4; font-size: 12px; }
+  .cap { white-space: pre; color: #8e9bc7; font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="sum" id="s1">…</div>
+<div class="sum" id="s2"></div>
+<div class="sum" id="s3"></div>
+<div class="row" id="r0"></div>
+<div class="row" id="r1"></div>
+<div class="row" id="r2"></div>
+<div class="row" id="r3"></div>
+<div class="row" id="r4"></div>
+<div class="row" id="r5"></div>
+<div class="gap" id="s4"></div>
+<h1>rAF 在看不见的标签页里还跑不跑</h1>
+<p class="note">上面是账本（最近 60 秒，每行 10 秒；V=看得见 H=看不见 M=这一秒里换过 -=这一秒过去了却没有 rAF .=还没到），最后是 rAF 中断超过 100ms 的记录。</p>
+<p class="note">上一版页面在后台标签页里开了 100 分钟，rAF 数到 64 万下、平均 106Hz——我原以为看不见的标签页里 rAF 会停。这一版直接记账：每一秒记一行，这一秒页面是「看得见」还是「看不见」（document.visibilityState），rAF 来了几下，我改了几次字。看不见超过 5 分钟后 Chrome 可能一分钟才让我改一次字，所以账本更新慢不代表 rAF 停了，以 rAF 下数为准。</p>
+<p class="note">网址 ?render=N：每 N 毫秒改一次字（默认 1000）。</p>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var rk = /[?&]render=(\d+)/.exec(location.search);
+  var renderMs = rk ? +rk[1] : 1000;
+  if (!(renderMs >= 200)) { renderMs = 200; }
+  var t0 = 0, last = 0, n = 0;
+  var rafV = 0, rafH = 0;
+  var secRaf = {}, secVis = {}, secTxt = {};
+  var vis = document.visibilityState, visSince = performance.now();
+  var visTime = {}, visChanges = [];
+  var pauses = [], pauseCount = 0, pauseTotal = 0;
+  var txtCount = 0;
+  function bucket(now){ return Math.floor((now - t0) / 1000); }
+  function addVis(name, dt){ visTime[name] = (visTime[name] || 0) + dt; }
+  document.addEventListener('visibilitychange', function(){
+    var now = performance.now();
+    addVis(vis, now - visSince);
+    visChanges.push(bucket(now) + 's→' + document.visibilityState);
+    if (visChanges.length > 8) { visChanges.shift(); }
+    vis = document.visibilityState; visSince = now;
+  });
+  function mark(b, v){
+    if (secVis[b] === undefined) { secVis[b] = v; } else if (secVis[b] !== v) { secVis[b] = 'M'; }
+  }
+  function tick(now){
+    if (!t0) { t0 = now; last = now; }
+    else {
+      var d = now - last; last = now; n++;
+      var b = bucket(now);
+      secRaf[b] = (secRaf[b] || 0) + 1;
+      var hid = document.visibilityState !== 'visible';
+      mark(b, hid ? 'H' : 'V');
+      if (hid) { rafH++; } else { rafV++; }
+      if (d > 100) { pauseCount++; pauseTotal += d; pauses.push(b + 's:' + d.toFixed(0)); if (pauses.length > 8) { pauses.shift(); } }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  function hz(c, s){ return s > 0.5 ? (c / s).toFixed(1) : '-'; }
+  function pad(x){ return (x < 10 ? '   ' : x < 100 ? '  ' : x < 1000 ? ' ' : '') + x; }
+  function render(){
+    var now = performance.now(), b = bucket(now);
+    secTxt[b] = (secTxt[b] || 0) + 1; txtCount++;
+    var vt = { visible: visTime.visible || 0, hidden: visTime.hidden || 0, other: 0 };
+    var cur = vis === 'visible' ? 'visible' : vis === 'hidden' ? 'hidden' : 'other';
+    vt[cur] += now - visSince;
+    var el = now - t0;
+    $('s1').textContent = '开了 ' + (el / 1000).toFixed(0) + ' s（从第一帧算）。看得见 ' + (vt.visible / 1000).toFixed(1) + ' s，rAF 来了 ' + rafV + ' 下 → 每秒 ' + hz(rafV, vt.visible / 1000) +
+      '；看不见 ' + (vt.hidden / 1000).toFixed(1) + ' s，rAF 来了 ' + rafH + ' 下 → 每秒 ' + hz(rafH, vt.hidden / 1000);
+    $('s2').textContent = '此刻：' + vis + '。标签可见性变过 ' + (visChanges.length) + ' 次（最近：' + (visChanges.join('  ') || '没有') + '）';
+    $('s3').textContent = '每 ' + renderMs + ' ms 改一次字，至今 ' + txtCount + ' 次。平均 ' + (n / (el / 1000)).toFixed(1) + ' Hz';
+    $('s4').textContent = 'rAF 中断 >100ms：' + pauseCount + ' 次，共 ' + pauseTotal.toFixed(0) + ' ms。最近：' + (pauses.join('  ') || '没有');
+    var first = Math.max(0, b - 59);
+    var li = 0;
+    for (var s = first; s <= b && li < 6; s += 10) {
+      var e = Math.min(s + 9, b), flags = '', rafS = 0, txtS = 0;
+      for (var k = s; k <= e; k++) { flags += (secVis[k] || (k <= b ? '-' : '.')); rafS += secRaf[k] || 0; txtS += secTxt[k] || 0; }
+      $('r' + li).textContent = pad(s) + '–' + pad(e) + 's ' + flags + '  rAF ' + rafS + '  改字 ' + txtS;
+      li++;
+    }
+    for (; li < 6; li++) { $('r' + li).textContent = ''; }
+  }
+  render();
+  setInterval(render, renderMs);
+})();
+</script>
+</body>
+</html>
