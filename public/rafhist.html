@@ -19,7 +19,8 @@
 <body>
 <h1>rAF 间隔直方图：每秒 107 下，到底是 120 掉了几帧，还是别的什么</h1>
 <p class="note">只统计「当前这一段被看着的时间」；切走再切回来会清零重数。屏幕：内置 Liquid Retina XDR（ProMotion，最高 120Hz）。</p>
-<p class="note"><label><input type="checkbox" id="spin"> 空转一个 setTimeout(0) 循环（学上一页探针的样子）</label> · 空转 <span id="spun">0</span> 次　<button id="clr">清零重数</button></p>
+<p class="note"><label><input type="checkbox" id="spin"> 空转一个 setTimeout(0) 循环（学上一页探针的样子）</label> · <span id="lbl">空转</span> <span id="spun">0</span> 次　<button id="clr">清零重数</button></p>
+<p class="note">网址带 ?tick=N：不空转，每 N 毫秒只改一个数字（最小的一种「画面有变化」），量每次改字后 120Hz 能连发多久。</p>
 <div id="sum">…</div>
 <div id="hist"></div>
 <div id="top"></div>
@@ -44,6 +45,14 @@
   var hiddenAt = 0, hiddenCount = 0;
   var spun = 0, spinning = false, spinMode = '';
   var animMode = /[?&]anim=1/.test(location.search);   // 每一帧都动一笔：看画面自己变，会不会把刷新率钉在 120
+  // tick 模式：每 tickMs 毫秒改一次数字；量「改字 → 第一帧慢下来（≥15.2ms）」隔了多久 = 120Hz 连发时长
+  var tickMs = 0, tickCount = 0, lastTickAt = 0, lastRenderAt = 0, bursts = [];
+  var tk = /[?&]tick=(\d+)/.exec(location.search);
+  if (tk) {
+    tickMs = +tk[1]; $('lbl').textContent = '改字';
+    setInterval(function(){ tickCount++; lastTickAt = performance.now(); $('spun').textContent = tickCount; }, tickMs);
+    $log.textContent += stamp() + '  改字模式：每 ' + tickMs + ' ms 改一个数字（不空转）\n';
+  }
   // spinMode：'1' 计时器空转且每次改字；'quiet' 计时器空转但不改字（约每 1.2 秒才改一次）；'raf' 没有计时器，在 rAF 里每帧改字
   function spinLoop(){ if (!spinning) return; spun++; if (spinMode !== 'quiet' || spun % 120 === 0) $('spun').textContent = spun; setTimeout(spinLoop, 0); }
   $('spin').addEventListener('change', function(){
@@ -70,6 +79,7 @@
     else {
       var d = now - last; last = now;
       if (d > maxGap) maxGap = d;
+      if (tickMs && d >= 15.2 && lastTickAt && lastTickAt > lastRenderAt) { bursts.push(now - lastTickAt); if (bursts.length > 300) bursts.shift(); }
       deltas.push(d);
       if (deltas.length > 400000) deltas.shift();
       var s = Math.floor((now - segStart) / 1000);
@@ -119,6 +129,12 @@
     $top.textContent = '最常见的 6 种间隔（四舍五入到 0.1ms）：' + arr.map(function(a){ return a[0] + 'ms×' + a[1]; }).join('   ');
     var last = perSec.slice(Math.max(0, perSec.length - 20));
     $secs.textContent = '每秒 rAF 数（最近 ' + last.length + ' 秒）：' + last.map(function(v){ return v === undefined ? '-' : v; }).join(' ');
+    if (tickMs) {
+      var bs = bursts.slice().sort(function(a,b){ return a-b; });
+      var bmed = bs.length ? bs[Math.floor(bs.length/2)] : 0;
+      $secs.textContent += '\n改字后到第一帧慢下来：' + bs.length + ' 次有样本   中位 ' + bmed.toFixed(0) + ' ms   最短 ' + (bs.length ? bs[0].toFixed(0) : '-') + ' ms   最长 ' + (bs.length ? bs[bs.length-1].toFixed(0) : '-') + ' ms' + (bursts.length >= 300 ? '（只留最近 300 次）' : '');
+    }
+    lastRenderAt = performance.now();
     // 画每秒数的柱子，最高按 120（每帧动画模式下那块画布归动画用，别清）
     if (!animMode) {
     ctx.clearRect(0, 0, 120, 12);
@@ -131,7 +147,7 @@
     }
     } // if (!animMode) 结束
   }
-  setInterval(render, 250);
+  setInterval(render, tickMs ? 5000 : 250);   // 改字模式下 5 秒才重画一次大块文字，别搅了小改字的测量
   function stamp(){ return ((performance.now() - t0) / 1000).toFixed(1) + 's'; }
   document.addEventListener('visibilitychange', function(){
     if (document.hidden) { hiddenAt = performance.now(); $log.textContent += stamp() + '  hidden  本段 rAF=' + n + ' 最长停顿=' + maxGap.toFixed(0) + 'ms\n'; }
