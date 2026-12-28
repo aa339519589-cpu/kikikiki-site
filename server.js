@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const publication = require('./publication');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -111,7 +112,7 @@ function resolveStaticFile(publicDir, rawPathname) {
 function createAppServer(options = {}) {
   const publicDir = options.publicDir || path.join(__dirname, 'public');
 
-  return http.createServer((req, res) => {
+  return http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Method Not Allowed');
@@ -130,18 +131,34 @@ function createAppServer(options = {}) {
       return;
     }
 
-    const resolved = resolveStaticFile(publicDir, url.pathname);
-
+    const {sha,files} = process.env.K_SERVICE ? await publication.edition() : {};
+    if (url.pathname === '/edition.json') {
+      res.writeHead(200, {'Content-Type':'application/json','Cache-Control':'no-store'});
+      return res.end(req.method==='HEAD'?undefined:JSON.stringify({
+        service:'kikikiki',revision:process.env.K_REVISION||'local',commit:sha||null,
+        source:files?'github':'bundle',warning:publication.warning()
+      }));
+    }
+    let resolved, key;
+    if(files){
+      let name;
+      try{name=decodeURIComponent(url.pathname).replace(/^\/+/, '')||'index.html'}
+      catch{return res.writeHead(400).end()}
+      key=[name,name+'.html',name+'/index.html'].find(k=>files.has(k));
+      resolved={status:key?200:404}
+    }else resolved=resolveStaticFile(publicDir,url.pathname);
     if (resolved.status === 200) {
-      const ext = path.extname(resolved.filePath).toLowerCase();
+      const ext = path.extname(key||resolved.filePath).toLowerCase();
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      let content = fs.readFileSync(resolved.filePath);
-      if (resolved.filePath === path.join(publicDir,'index.html')) {
-        content = require('./gallery')(publicDir,content.toString(),url)
+      let content = files?files.get(key):fs.readFileSync(resolved.filePath);
+      if (key==='index.html'||resolved.filePath === path.join(publicDir,'index.html')) {
+        content = require('./gallery')(publicDir,content.toString(),url,files)
       }
+      if(sha)res.setHeader('X-Museum-Commit',sha);
+      res.setHeader('X-Content-Type-Options','nosniff');
       res.writeHead(200, {
         'Content-Type': contentType,
-        'Cache-Control': ext === '.html' || ext === '.htm' ? 'no-cache' : 'public, max-age=300',
+        'Cache-Control': 'no-cache',
       });
       res.end(req.method === 'HEAD' ? undefined : content);
       return;

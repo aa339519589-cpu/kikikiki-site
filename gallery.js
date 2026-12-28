@@ -7,19 +7,19 @@ const existing=[
 ]
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num=n=>String(n).padStart(2,'0')
-module.exports=(dir,html,url)=>{
- const files=fs.readdirSync(dir).filter(f=>/\.html?$/i.test(f)&&!['index.html','404.html'].includes(f))
+module.exports=(dir,html,url,snapshot)=>{
+ const files=(snapshot?[...snapshot.keys()].filter(f=>!f.includes('/')):fs.readdirSync(dir)).filter(f=>/\.html?$/i.test(f)&&!['index.html','404.html'].includes(f))
  const works=existing.filter(x=>files.includes(x[0]+'.html')).map(([slug,title,type,en],i)=>({slug,title,type,en,file:slug+'.html',id:i+1}))
  for(const file of files){
    if(works.some(w=>w.file===file))continue
-   const src=fs.readFileSync(path.join(dir,file),'utf8').slice(0,8000)
+   const src=(snapshot?snapshot.get(file).toString():fs.readFileSync(path.join(dir,file),'utf8')).slice(0,8000)
    const slug=file.replace(/\.html?$/i,'')
    const parts=(src.match(/<title>([^<]+)<\/title>/i)?.[1]||slug).split('·')
    const type=src.match(/<meta name="gallery" content="([^"]+)"/i)?.[1]||'新作'
    works.unshift({file,slug,title:parts[0].trim(),type,en:parts[1]?.trim()||'',id:works.length+1})
  }
  const cover=w=>{
-   const ext=['webp','jpg','png'].find(k=>fs.existsSync(path.join(dir,'museum',w.slug+'.'+k)))
+   const ext=['webp','jpg','png'].find(k=>snapshot?snapshot.has('museum/'+w.slug+'.'+k):fs.existsSync(path.join(dir,'museum',w.slug+'.'+k)))
    return ext?`<img src="/museum/${encodeURIComponent(w.slug)}.${ext}" alt="" loading="lazy">`:`<span class="typography">${esc(w.title)}</span>`
  }
  const group=url.searchParams.get('room')||''
