@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>rAF 间隔原序列 · 短的和长的是不是一对一对来的</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #101226; color: #dfe6ff; font: 14px/1.6 ui-monospace, Menlo, monospace; padding: 24px; max-width: 900px; }
+  h1 { font: 600 18px/1.4 system-ui, sans-serif; color: #9fb0e8; margin: 0 0 12px; }
+  p.note { color: #8e9bc7; margin: 0 0 12px; }
+  #sum { white-space: pre; color: #dfe6ff; margin-bottom: 10px; }
+  #pair { white-space: pre; color: #9fd8b4; margin-bottom: 10px; }
+  #seq { white-space: pre; color: #b9c4e8; font-size: 12px; margin-bottom: 10px; word-break: break-all; }
+  #sums { white-space: pre; color: #e6c9a0; font-size: 12px; margin-bottom: 10px; }
+  canvas { display: block; margin-top: 6px; width: 600px; height: 60px; image-rendering: pixelated; border: 1px solid #3b4470; }
+</style>
+</head>
+<body>
+<h1>rAF 间隔原序列：那些 2–7ms 的短间隔，是不是和后面的长间隔凑成一对</h1>
+<p class="note">想法：如果屏幕只有 120Hz 和 60Hz 两档，那所有间隔都该是 8.33 的整数倍。直方图里却有一堆 2–7ms、9–15ms 的怪间隔。猜：它们是成对出现的——短的一个加长的一个，和还是 8.33 或 16.67，只是时间戳被推来推去。这里直接把原始序列印出来对。</p>
+<p class="note">网址 ?anim=1：每帧动一笔画面（钉 120Hz）。?tick=N：每 N 毫秒改一个字。不带参数：安静页（每秒重印一次文字，也算一次改字）。</p>
+<div id="sum">…</div>
+<div id="pair"></div>
+<div id="sums"></div>
+<div id="seq"></div>
+<canvas id="cv" width="120" height="12"></canvas>
+<script>
+  var $ = function(id){ return document.getElementById(id); };
+  var $sum=$('sum'), $pair=$('pair'), $seq=$('seq'), $sums=$('sums');
+  var cv = $('cv'), ctx = cv.getContext('2d');
+  var anim = /[?&]anim=1/.test(location.search);
+  var tk = /[?&]tick=(\d+)/.exec(location.search);
+  var tickMs = tk ? +tk[1] : 0, tickCount = 0;
+  var last = 0, n = 0, segStart = 0, deltas = [], pairs = {a: 0, b: 0, other: 0}, sumHist = {};
+  var mod = document.createElement('div');
+  if (tickMs) { document.body.insertBefore(mod, $sum); setInterval(function(){ tickCount++; mod.textContent = '改字 ' + tickCount; }, tickMs); }
+  function near(v, t){ return Math.abs(v - t) <= 1.0; }
+  function tick(now){
+    if (anim) { ctx.fillStyle = '#101226'; ctx.fillRect(0, 0, 120, 12); ctx.fillStyle = '#7fe0a0'; ctx.fillRect(Math.floor((now / 4) % 120), 0, 3, 12); }
+    if (!last) { last = now; segStart = now; }
+    else {
+      var d = now - last; last = now; n++;
+      if (deltas.length) {
+        var p = deltas[deltas.length - 1], s = p + d;
+        // 只看「前一个短(<7.5) 后一个长(>9.3)」或反过来的一对
+        if ((p < 7.5 && d > 9.3) || (p > 9.3 && d < 7.5)) {
+          var key = s.toFixed(1);
+          sumHist[key] = (sumHist[key] || 0) + 1;
+          if (near(s, 16.67)) pairs.b++; else if (near(s, 8.33)) pairs.a++; else pairs.other++;
+        }
+      }
+      deltas.push(d);
+      if (deltas.length > 3000) deltas.shift();
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  function render(){
+    var el = (performance.now() - segStart) / 1000;
+    var short = deltas.filter(function(d){ return d < 7.5; }).length;
+    var long = deltas.filter(function(d){ return d > 9.3 && d < 15.2; }).length;
+    var at120 = deltas.filter(function(d){ return d >= 7.5 && d <= 9.3; }).length;
+    var at60 = deltas.filter(function(d){ return d >= 15.2 && d <= 18.2; }).length;
+    $sum.textContent = '被看着 ' + el.toFixed(1) + ' s，rAF ' + n + ' 下 → ' + (n/el).toFixed(1) + ' Hz　' +
+      '短(<7.5) ' + short + '　120档(7.5–9.3) ' + at120 + '　长(9.3–15.2) ' + long + '　60档 ' + at60;
+    $pair.textContent = '一短一长挨着的对：' + (pairs.a + pairs.b + pairs.other) + ' 对　其中 和≈16.67 的 ' + pairs.b + '　和≈8.33 的 ' + pairs.a + '　其它 ' + pairs.other;
+    var arr = Object.keys(sumHist).map(function(k){ return [+k, sumHist[k]]; }).sort(function(a,b){ return b[1]-a[1]; }).slice(0, 10);
+    $sums.textContent = '这些对的「和」最常见是：' + arr.map(function(a){ return a[0].toFixed(1) + 'ms×' + a[1]; }).join('  ');
+    var tail = deltas.slice(-90);
+    $seq.textContent = '最近 90 个间隔（ms）：\n' + tail.map(function(d){ return d.toFixed(2); }).join(' ');
+    if (!anim) {
+      ctx.clearRect(0, 0, 120, 12);
+    }
+  }
+  setInterval(render, 1000);
+</script>
+</body>
+</html>
