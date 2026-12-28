@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>隐藏标签页里的 setInterval 实际多久来一次</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #101226; color: #dfe6ff; font: 14px/1.6 ui-monospace, Menlo, monospace; padding: 24px; max-width: 900px; }
+  .sum { white-space: pre; }
+  .note { color: #8e9bc7; }
+</style>
+</head>
+<body>
+<div class="sum" id="s1">…</div>
+<p class="note" id="note"></p>
+<script>
+(function(){
+  var ms = 1000;
+  var r = /[?&]ms=(\d+)/.exec(location.search);
+  if (r) { ms = Math.max(100, +r[1]); }
+  var fires = window.__fires = [];   // 每次计时器来的时刻（ms，从第一次来算）
+  var vis = window.__vis = [];       // 可见性变化：[时刻ms, visibilityState]
+  var t0 = 0;
+  vis.push([0, document.visibilityState]);
+  document.addEventListener('visibilitychange', function(){
+    vis.push([t0 ? +(performance.now() - t0).toFixed(0) : 0, document.visibilityState]);
+  });
+  function render(){
+    var now = performance.now();
+    if (!t0) { t0 = now; }
+    fires.push(+(now - t0).toFixed(0));
+    var el = now - t0, n = fires.length, gaps = [];
+    for (var i = Math.max(1, n - 8); i < n; i++) { gaps.push(String(fires[i] - fires[i - 1])); }
+    document.getElementById('s1').textContent =
+      'setInterval ' + ms + ' ms：来了 ' + n + ' 次，开了 ' + (el / 1000).toFixed(0) + ' s，此刻 ' + document.visibilityState +
+      '。最近几次间隔（ms）：' + gaps.join(' ');
+  }
+  document.getElementById('note').textContent = '账本存在 window.__fires（每次来的毫秒数，从第一次来算）和 window.__vis（可见性变化时刻）。?ms=N 改间隔。';
+  render();
+  setInterval(render, ms);
+})();
+</script>
+</body>
+</html>
