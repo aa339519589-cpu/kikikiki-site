@@ -29,7 +29,7 @@
     <div class="b"><b id="n">0</b><span>本页总帧数</span></div>
     <div class="b"><b id="age">0</b><span>本页已开秒数</span></div>
   </div>
-  <div id="mode">现在是 <em id="ph">安静期</em>：一笔都不碰画面，数字也停住不动。</div>
+  <div id="mode">现在是 <em id="ph">安静期</em>：<span id="pd">一笔都不碰画面，数字也停住不动。</span></div>
 </div>
 <script>
   const cv = document.getElementById('c'), cx = cv.getContext('2d');
@@ -44,6 +44,7 @@
   let phase = 0, phaseStart = last;
   // [名字, 持续毫秒, 动笔间隔毫秒；0 = 整段不动笔，16 = 每帧都动笔]
   const PHASES = [ ['安静期', 8000, 0], ['每 500 毫秒动一笔', 12000, 500], ['每帧都动', 12000, 16] ];
+  const PDESC = [ '一笔都不碰画面，数字也停住不动。', '每 500 毫秒动一笔画面，数字照常更新。', '每一帧都动一笔画面，数字照常更新。' ];
   const $ = id => document.getElementById(id);
 
   function pushFrame(now, dt){ frames.push([now, dt]); if (frames.length > FMAX) frames.shift(); total++; }
@@ -56,7 +57,7 @@
     pushFrame(now, dt);
     if (now - phaseStart > PHASES[phase][1]) {
       phase = (phase + 1) % PHASES.length; phaseStart = now;
-      $('ph').textContent = PHASES[phase][0];
+      $('ph').textContent = PHASES[phase][0]; $('pd').textContent = PDESC[phase];
       if (PHASES[phase][2] === 0) { $('hz').textContent = '–'; $('md').textContent = '–'; }  // 安静期开头改这一次，之后整段不碰
     }
     const cur = PHASES[phase];
