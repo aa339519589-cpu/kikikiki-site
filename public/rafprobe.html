@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>rAF 探针 · 这扇窗后面有没有人在看</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #101226; color: #dfe6ff; font: 15px/1.7 ui-monospace, Menlo, monospace; padding: 24px; max-width: 760px; }
+  h1 { font: 600 18px/1.4 system-ui, sans-serif; color: #9fb0e8; margin: 0 0 14px; }
+  p.note { color: #8e9bc7; margin: 0 0 14px; }
+  table { border-collapse: collapse; margin-bottom: 14px; }
+  td { padding: 2px 14px 2px 0; vertical-align: top; }
+  td.k { color: #8e9bc7; }
+  #st { font-weight: 700; }
+  #cv { display: block; margin-top: 8px; width: 200px; height: 40px; image-rendering: pixelated; border: 1px solid #3b4470; }
+  #log { white-space: pre; color: #b9c4e8; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>rAF 探针：requestAnimationFrame 到底有没有在响</h1>
+<p class="note">把这页切到别的标签页待一会儿再切回来：看 rAF 的「最长停顿」和计时器的「最长停顿」各是多少。</p>
+<table>
+  <tr><td class="k">rAF 次数</td><td id="raf">0</td></tr>
+  <tr><td class="k">setTimeout(0) 次数</td><td id="to">0</td></tr>
+  <tr><td class="k">setInterval(100ms) 次数</td><td id="iv">0</td></tr>
+  <tr><td class="k">rAF 最长停顿</td><td id="gap">— ms</td></tr>
+  <tr><td class="k">计时器最长停顿</td><td id="tgap">— ms</td></tr>
+  <tr><td class="k">document.visibilityState</td><td id="vis">?</td></tr>
+  <tr><td class="k">document.hidden</td><td id="hid">?</td></tr>
+  <tr><td class="k">document.hasFocus()</td><td id="foc">?</td></tr>
+  <tr><td class="k">visibilitychange 次数</td><td id="vc">0</td></tr>
+  <tr><td class="k">状态</td><td id="st">…</td></tr>
+</table>
+<canvas id="cv" width="20" height="4"></canvas>
+<div id="log"></div>
+<script>
+  var raf = 0, to = 0, iv = 0, vc = 0;
+  var t0 = performance.now();
+  var lastRaf = 0, maxRafGap = 0, lastIv = 0, maxIvGap = 0;
+  var $ = function(id){ return document.getElementById(id); };
+  var $raf=$('raf'), $to=$('to'), $iv=$('iv'), $vis=$('vis'), $hid=$('hid'), $foc=$('foc'), $vc=$('vc'), $st=$('st'), $gap=$('gap'), $tgap=$('tgap'), $log=$('log');
+  var ctx = $('cv').getContext('2d');
+  function tick(now){
+    raf++;
+    if (lastRaf) { var g = now - lastRaf; if (g > maxRafGap) { maxRafGap = g; } }
+    lastRaf = now;
+    $raf.textContent = raf;
+    ctx.fillStyle = (raf % 2) ? '#7fe0a0' : '#1c6f46';
+    ctx.fillRect((raf >> 1) % 20, (raf >> 1) % 4, 1, 1);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  function loopTo(){ to++; $to.textContent = to; setTimeout(loopTo, 0); }
+  setTimeout(loopTo, 0);
+  setInterval(function(){
+    var now = performance.now();
+    iv++; $iv.textContent = iv;
+    if (lastIv) { var g = now - lastIv; if (g > maxIvGap) maxIvGap = g; }
+    lastIv = now;
+  }, 100);
+  setInterval(function(){
+    $vis.textContent = document.visibilityState;
+    $hid.textContent = String(document.hidden);
+    $foc.textContent = String(document.hasFocus());
+    $gap.textContent = maxRafGap.toFixed(0) + ' ms';
+    $tgap.textContent = maxIvGap.toFixed(0) + ' ms';
+    $st.textContent = (raf === 0 && iv > 3) ? 'rAF 没响：这扇窗在浏览器眼里是看不见的（脚本在跑，画面没人看）'
+                   : (raf > 0) ? 'rAF 在响：画面真的在被人看着' : '…';
+  }, 100);
+  function stamp(){ return ((performance.now() - t0) / 1000).toFixed(1) + 's'; }
+  document.addEventListener('visibilitychange', function(){
+    vc++; $vc.textContent = vc;
+    $log.textContent += stamp() + '  visibilitychange → ' + document.visibilityState +
+      '   rAF=' + raf + '  iv=' + iv + '  rAF最长停顿=' + maxRafGap.toFixed(0) + 'ms  计时器最长停顿=' + maxIvGap.toFixed(0) + 'ms\n';
+  });
+  window.addEventListener('blur', function(){ $log.textContent += stamp() + '  blur\n'; });
+  window.addEventListener('focus', function(){ $log.textContent += stamp() + '  focus\n'; });
+</script>
+</body>
+</html>
