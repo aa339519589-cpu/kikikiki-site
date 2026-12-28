@@ -43,6 +43,7 @@
   var labels = ['<2', '2–6', '6–7.3', '7.3–9.4 ←120Hz=8.33', '9.4–12.5', '12.5–15.2', '15.2–18.2 ←60Hz=16.67', '18.2–25', '25–30.5', '30.5–36.5 ←30Hz=33.3', '36.5–100', '100–1000', '>1000'];
   var hiddenAt = 0, hiddenCount = 0;
   var spun = 0, spinning = false, spinMode = '';
+  var animMode = /[?&]anim=1/.test(location.search);   // 每一帧都动一笔：看画面自己变，会不会把刷新率钉在 120
   // spinMode：'1' 计时器空转且每次改字；'quiet' 计时器空转但不改字（约每 1.2 秒才改一次）；'raf' 没有计时器，在 rAF 里每帧改字
   function spinLoop(){ if (!spinning) return; spun++; if (spinMode !== 'quiet' || spun % 120 === 0) $('spun').textContent = spun; setTimeout(spinLoop, 0); }
   $('spin').addEventListener('change', function(){
@@ -64,6 +65,7 @@
   }
   function tick(now){
     total++;
+    if (animMode) { ctx.fillStyle = '#101226'; ctx.fillRect(0, 0, 120, 12); ctx.fillStyle = '#7fe0a0'; ctx.fillRect(Math.floor((now / 4) % 120), 0, 3, 12); }
     if (!last) { last = now; segStart = now; }
     else {
       var d = now - last; last = now;
@@ -117,7 +119,8 @@
     $top.textContent = '最常见的 6 种间隔（四舍五入到 0.1ms）：' + arr.map(function(a){ return a[0] + 'ms×' + a[1]; }).join('   ');
     var last = perSec.slice(Math.max(0, perSec.length - 20));
     $secs.textContent = '每秒 rAF 数（最近 ' + last.length + ' 秒）：' + last.map(function(v){ return v === undefined ? '-' : v; }).join(' ');
-    // 画每秒数的柱子，最高按 120
+    // 画每秒数的柱子，最高按 120（每帧动画模式下那块画布归动画用，别清）
+    if (!animMode) {
     ctx.clearRect(0, 0, 120, 12);
     for (var x = 0; x < 120; x++) {
       var v = perSec[perSec.length - 120 + x];
