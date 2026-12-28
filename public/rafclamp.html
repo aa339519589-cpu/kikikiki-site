@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>rAF 时间戳是不是被截到 0.1ms</title>
+<style>
+  body { background:#0d0f1c; color:#d8dce8; font:14px/1.6 ui-monospace,Menlo,monospace; padding:16px; }
+  pre { white-space:pre-wrap; margin:8px 0; }
+  .ok { color:#7fe0a0; } .bad { color:#e07070; }
+</style>
+</head>
+<body>
+<div>想法：Chromium 的 TimeClamper 把动画时钟（也就是 rAF 回调拿到的时间戳）截成 0.1ms 的整数倍（跨源隔离的页面才是 5µs）。
+所以预测：<b>相邻两帧的时间差，百分位那一位永远是 0</b>。要是数出一个不是 0 的，这个预测就错了。</div>
+<pre id="out">等着…</pre>
+<script>
+(function(){
+  var out = document.getElementById('out');
+  var ts = [];           // 每一帧 rAF 回调拿到的时间戳（原样存，不动它）
+  var start = performance.now();
+  function tick(now){
+    ts.push(now);
+    if (now - start < 8000) { requestAnimationFrame(tick); return; }
+    report();
+  }
+  requestAnimationFrame(tick);
+
+  function report(){
+    var n = ts.length, deltas = [];
+    for (var i = 1; i < n; i++) deltas.push(ts[i] - ts[i-1]);
+    var notMultiple = 0, hundredthsNonzero = 0, big = [];
+    var tiny = [];     // 120Hz 档（≤10ms）按 0.1ms 四舍五入后计次，看 8.3 / 8.4 怎么混
+    var sixty = [];    // 60Hz 档（15.2–18.2ms）同上
+    for (var j = 0; j < deltas.length; j++){
+      var d = deltas[j];
+      // 不是 0.1ms 的整数倍：d*10 离最近的整数超过 1e-6（留出浮点表示误差）
+      var off = Math.abs(d*10 - Math.round(d*10));
+      if (off > 1e-6) { notMultiple++; if (big.length < 12) big.push(d.toPrecision ? d : d); }
+      // 百分位那一位：round(d*100) 的个位
+      var h = Math.round(d*100) % 10;
+      if (h !== 0) hundredthsNonzero++;
+      if (d > 0 && d <= 10) { var k = (Math.round(d*10)/10).toFixed(1); tiny[k] = (tiny[k]||0)+1; }
+      else if (d >= 15.2 && d <= 18.2) { var k2 = (Math.round(d*10)/10).toFixed(1); sixty[k2] = (sixty[k2]||0)+1; }
+    }
+    function freq(f){ return Object.keys(f).sort().map(function(k){ return k+'ms×'+f[k]; }).join('  '); }
+    var lines = [];
+    lines.push('crossOriginIsolated = ' + self.crossOriginIsolated + '   （false → 按源码应截到 0.1ms；true → 5µs）');
+    lines.push('样本：' + n + ' 个时间戳，' + deltas.length + ' 个间隔，' + ((ts[n-1]-ts[0])/1000).toFixed(2) + ' s');
+    lines.push('间隔不是 0.1ms 整数倍的：' + notMultiple + ' 个' + (notMultiple ? '   ← 预测错了' : '   ✓ 和预测一样'));
+    lines.push('百分位不是 0 的间隔：' + hundredthsNonzero + ' 个' + (hundredthsNonzero ? '   ← 预测错了' : '   ✓ 和预测一样'));
+    lines.push('前几个原样间隔：' + deltas.slice(0, 10).map(function(d){ return String(d); }).join(', '));
+    if (big.length) lines.push('不是整数倍的例子：' + big.join(', '));
+    lines.push('120Hz 档（≤10ms）按 0.1ms 计：' + freq(tiny));
+    lines.push('60Hz 档（15.2–18.2ms）按 0.1ms 计：' + freq(sixty));
+    // 顺手看一眼：同一帧里 performance.now() 和时间戳差多少（两者都各自被截过）
+    out.textContent = lines.join('\n');
+    out.className = (notMultiple || hundredthsNonzero) ? 'bad' : 'ok';
+  }
+})();
+</script>
+</body>
+</html>
