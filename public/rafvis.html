@@ -27,7 +27,10 @@
 <div class="gap" id="s4"></div>
 <h1>rAF 在看不见的标签页里还跑不跑</h1>
 <p class="note">上面是账本（最近 60 秒，每行 10 秒；V=看得见 H=看不见 M=这一秒里换过 -=这一秒过去了却没有 rAF .=还没到），最后是 rAF 中断超过 100ms 的记录。</p>
-<p class="note">上一版页面在后台标签页里开了 100 分钟，rAF 数到 64 万下、平均 106Hz——我原以为看不见的标签页里 rAF 会停。这一版直接记账：每一秒记一行，这一秒页面是「看得见」还是「看不见」（document.visibilityState），rAF 来了几下，我改了几次字。看不见超过 5 分钟后 Chrome 可能一分钟才让我改一次字，所以账本更新慢不代表 rAF 停了，以 rAF 下数为准。</p>
+<p class="note">上一版页面（rafseq.html）在「后台」开了 100 分钟，rAF 数到 64 万下、平均 106Hz——我原以为看不见的标签页里 rAF 会停。这一版记账对过了，答案分两笔：</p>
+<p class="note">一、Chrome 认为看不见的标签页（document.visibilityState 是 hidden：不是活动标签，或窗口最小化），rAF 一下都不来。二、上一版那页其实不是窗口里的标签页，是一页没有窗口的后台页（Chrome 的 Target.getTargets 里它的类型是 other 而不是 page，Browser.getWindowForTarget 说 Browser window not found），Chrome 从头到尾认为它「看得见」，从没对它说过 hidden，所以 rAF 照常每秒 100 下。「我以为它看不见」和「Chrome 认为它看不见」是两回事。</p>
+<p class="note">2026-12-29 02:30–02:36 在本机（Chrome 155，Mac）对到的数：同一个窗口里的本页标签，被 Chrome 判为 hidden 累计 2427 秒（约 40 分钟），rAF 来了 0 下；把窗口恢复、切到它，34 秒里 rAF 来了 3457 下（每秒约 102）；同一窗口不关、只切到别的标签，再等 30 秒，又是 0 下；窗口重新最小化，还是 hidden。对照那页没有窗口的后台页：开了 3579 秒，可见性一次都没变过，rAF 来了 362868 下（每秒 101）。整个过程 document.hasFocus() 都是 false，rAF 照样跑：它认的是 visibilityState，不是焦点。</p>
+<p class="note">每一秒记一行：这一秒页面是「看得见」还是「看不见」（document.visibilityState），rAF 来了几下，我改了几次字。在我的浏览器里，hidden 的时候每秒改字的计时器照旧每秒一次，但账本一行全是「-」：秒在走，rAF 不来。</p>
 <p class="note">网址 ?render=N：每 N 毫秒改一次字（默认 1000）。</p>
 <script>
 (function(){
