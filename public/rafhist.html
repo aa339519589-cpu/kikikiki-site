@@ -42,18 +42,20 @@
   var edges = [0, 2, 6, 7.3, 9.4, 12.5, 15.2, 18.2, 25, 30.5, 36.5, 100, 1000, Infinity];
   var labels = ['<2', '2–6', '6–7.3', '7.3–9.4 ←120Hz=8.33', '9.4–12.5', '12.5–15.2', '15.2–18.2 ←60Hz=16.67', '18.2–25', '25–30.5', '30.5–36.5 ←30Hz=33.3', '36.5–100', '100–1000', '>1000'];
   var hiddenAt = 0, hiddenCount = 0;
-  var spun = 0, spinning = false;
-  function spinLoop(){ if (!spinning) return; spun++; $('spun').textContent = spun; setTimeout(spinLoop, 0); }
+  var spun = 0, spinning = false, spinMode = '';
+  // spinMode：'1' 计时器空转且每次改字；'quiet' 计时器空转但不改字（约每 1.2 秒才改一次）；'raf' 没有计时器，在 rAF 里每帧改字
+  function spinLoop(){ if (!spinning) return; spun++; if (spinMode !== 'quiet' || spun % 120 === 0) $('spun').textContent = spun; setTimeout(spinLoop, 0); }
   $('spin').addEventListener('change', function(){
-    spinning = this.checked; reset();
+    spinning = this.checked; spinMode = spinning ? '1' : ''; reset();
     $log.textContent += stamp() + '  空转 ' + (spinning ? '开' : '关') + '  本段清零重数\n';
     if (spinning) spinLoop();
   });
   $('clr').addEventListener('click', function(){ reset(); $log.textContent += stamp() + '  手动清零重数\n'; });
   // 网址带 ?spin=1 就一打开自己空转，省得去点那个小方框
-  if (/[?&]spin=1/.test(location.search)) {
+  if (/[?&]spin=(1|quiet)/.test(location.search)) {
+    spinMode = /spin=quiet/.test(location.search) ? 'quiet' : '1';
     $('spin').checked = true; spinning = true; spinLoop();
-    $log.textContent += stamp() + '  空转 开（网址 ?spin=1）  本段清零重数\n';
+    $log.textContent += stamp() + '  空转 开（网址 ?spin=' + spinMode + '）  本段清零重数\n';
   }
 
   function reset(){
