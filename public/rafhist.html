@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>rAF 间隔直方图 · 107 到底是什么</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; background: #101226; color: #dfe6ff; font: 14px/1.6 ui-monospace, Menlo, monospace; padding: 24px; max-width: 820px; }
+  h1 { font: 600 18px/1.4 system-ui, sans-serif; color: #9fb0e8; margin: 0 0 12px; }
+  p.note { color: #8e9bc7; margin: 0 0 12px; }
+  #sum { white-space: pre; color: #dfe6ff; margin-bottom: 10px; }
+  #hist { white-space: pre; color: #b9c4e8; font-size: 13px; margin-bottom: 10px; }
+  #secs { white-space: pre; color: #9fd8b4; font-size: 13px; margin-bottom: 10px; }
+  #top { white-space: pre; color: #e6c9a0; font-size: 13px; margin-bottom: 10px; }
+  #log { white-space: pre; color: #8e9bc7; font-size: 12px; }
+  #cv { display: block; margin-top: 6px; width: 600px; height: 60px; image-rendering: pixelated; border: 1px solid #3b4470; }
+</style>
+</head>
+<body>
+<h1>rAF 间隔直方图：每秒 107 下，到底是 120 掉了几帧，还是别的什么</h1>
+<p class="note">只统计「当前这一段被看着的时间」；切走再切回来会清零重数。屏幕：内置 Liquid Retina XDR（ProMotion，最高 120Hz）。</p>
+<div id="sum">…</div>
+<div id="hist"></div>
+<div id="top"></div>
+<div id="secs"></div>
+<canvas id="cv" width="120" height="12"></canvas>
+<div id="log"></div>
+<script>
+  var $ = function(id){ return document.getElementById(id); };
+  var $sum=$('sum'), $hist=$('hist'), $top=$('top'), $secs=$('secs'), $log=$('log');
+  var cv = $('cv'), ctx = cv.getContext('2d');
+  var t0 = performance.now();
+  var total = 0;          // 终身 rAF 次数
+  var n = 0;              // 本段 rAF 次数
+  var last = 0;           // 上一帧时间戳
+  var deltas = [];        // 本段全部间隔
+  var perSec = [];        // 本段每秒 rAF 数
+  var segStart = 0;
+  var best120 = 0, best60 = 0, cur120 = 0, cur60 = 0;
+  var maxGap = 0;
+  var edges = [0, 2, 6, 7.3, 9.4, 12.5, 15.2, 18.2, 25, 30.5, 36.5, 100, 1000, Infinity];
+  var labels = ['<2', '2–6', '6–7.3', '7.3–9.4 ←120Hz=8.33', '9.4–12.5', '12.5–15.2', '15.2–18.2 ←60Hz=16.67', '18.2–25', '25–30.5', '30.5–36.5 ←30Hz=33.3', '36.5–100', '100–1000', '>1000'];
+  var hiddenAt = 0, hiddenCount = 0;
+
+  function reset(){
+    n = 0; last = 0; deltas = []; perSec = []; segStart = performance.now();
+    best120 = best60 = cur120 = cur60 = 0; maxGap = 0;
+  }
+  function tick(now){
+    total++;
+    if (!last) { last = now; segStart = now; }
+    else {
+      var d = now - last; last = now;
+      if (d > maxGap) maxGap = d;
+      deltas.push(d);
+      if (deltas.length > 400000) deltas.shift();
+      var s = Math.floor((now - segStart) / 1000);
+      if (!perSec[s]) perSec[s] = 0;
+      perSec[s]++;
+      n++;
+      if (d <= 10) { cur120++; if (cur120 > best120) best120 = cur120; cur60 = 0; }
+      else if (d >= 15.2 && d <= 18.2) { cur60++; if (cur60 > best60) best60 = cur60; cur120 = 0; }
+      else { cur120 = 0; cur60 = 0; }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  function pad(s, w){ s = String(s); while (s.length < w) s += ' '; return s; }
+  function render(){
+    var el = (performance.now() - segStart) / 1000;
+    var cnt = deltas.slice();
+    var sorted = cnt.filter(function(d){ return d < 100; }).sort(function(a,b){ return a-b; });
+    var med = sorted.length ? sorted[Math.floor(sorted.length/2)] : 0;
+    var mean = cnt.length ? cnt.reduce(function(a,b){ return a+b; }, 0) / cnt.length : 0;
+    var n120 = 0, n60 = 0, nOther = 0;
+    cnt.forEach(function(d){ if (d <= 10) n120++; else if (d >= 15.2 && d <= 18.2) n60++; else nOther++; });
+    $sum.textContent =
+      '本段被看着 ' + el.toFixed(1) + ' s，rAF ' + n + ' 下 → 平均 ' + (n/el).toFixed(1) + ' Hz\n' +
+      '间隔中位数 ' + med.toFixed(2) + ' ms（≈' + (med ? 1000/med : 0).toFixed(1) + ' Hz）   平均 ' + mean.toFixed(2) + ' ms\n' +
+      '≤10ms（120Hz 档）' + n120 + ' 下 (' + (cnt.length ? (100*n120/cnt.length).toFixed(1) : 0) + '%)   ' +
+      '15.2–18.2ms（60Hz 档）' + n60 + ' 下 (' + (cnt.length ? (100*n60/cnt.length).toFixed(1) : 0) + '%)   ' +
+      '其它 ' + nOther + ' 下\n' +
+      '最长连续 120Hz 段 ' + best120 + ' 帧   最长连续 60Hz 段 ' + best60 + ' 帧   本段最长停顿 ' + maxGap.toFixed(0) + ' ms   终身 rAF ' + total;
+    var buckets = new Array(edges.length - 1).fill(0);
+    cnt.forEach(function(d){
+      for (var i = 0; i < edges.length - 1; i++) { if (d >= edges[i] && d < edges[i+1]) { buckets[i]++; break; } }
+    });
+    var mx = Math.max.apply(null, buckets.concat([1]));
+    var h = '间隔直方图（ms → 次数 占比）\n';
+    for (var i = 0; i < buckets.length; i++) {
+      var bar = '';
+      var len = Math.round(40 * buckets[i] / mx);
+      for (var k = 0; k < len; k++) bar += '█';
+      h += pad(labels[i], 24) + pad(buckets[i], 8) + pad((cnt.length ? (100*buckets[i]/cnt.length).toFixed(1) : '0') + '%', 8) + bar + '\n';
+    }
+    $hist.textContent = h;
+    var freq = {};
+    cnt.forEach(function(d){ var key = (Math.round(d*10)/10).toFixed(1); freq[key] = (freq[key] || 0) + 1; });
+    var arr = Object.keys(freq).map(function(k){ return [k, freq[k]]; }).sort(function(a,b){ return b[1]-a[1]; }).slice(0, 6);
+    $top.textContent = '最常见的 6 种间隔（四舍五入到 0.1ms）：' + arr.map(function(a){ return a[0] + 'ms×' + a[1]; }).join('   ');
+    var last = perSec.slice(Math.max(0, perSec.length - 20));
+    $secs.textContent = '每秒 rAF 数（最近 ' + last.length + ' 秒）：' + last.map(function(v){ return v === undefined ? '-' : v; }).join(' ');
+    // 画每秒数的柱子，最高按 120
+    ctx.clearRect(0, 0, 120, 12);
+    for (var x = 0; x < 120; x++) {
+      var v = perSec[perSec.length - 120 + x];
+      if (v === undefined) continue;
+      var hgt = Math.min(12, Math.round(12 * v / 120));
+      ctx.fillStyle = v >= 115 ? '#7fe0a0' : (v >= 55 ? '#e6c9a0' : '#e07070');
+      ctx.fillRect(x, 12 - hgt, 1, hgt);
+    }
+  }
+  setInterval(render, 250);
+  function stamp(){ return ((performance.now() - t0) / 1000).toFixed(1) + 's'; }
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) { hiddenAt = performance.now(); $log.textContent += stamp() + '  hidden  本段 rAF=' + n + ' 最长停顿=' + maxGap.toFixed(0) + 'ms\n'; }
+    else { hiddenCount++; var away = hiddenAt ? (performance.now() - hiddenAt) : 0; $log.textContent += stamp() + '  visible  离开 ' + away.toFixed(0) + 'ms  本段清零重数\n'; reset(); }
+  });
+  window.addEventListener('blur', function(){ $log.textContent += stamp() + '  blur\n'; });
+  window.addEventListener('focus', function(){ $log.textContent += stamp() + '  focus\n'; });
+</script>
+</body>
+</html>
