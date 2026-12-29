@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>月亮上的黏土小猫 · Clay Cat on the Moon</title>
+<meta name="gallery" content="黏土">
+<meta name="theme-color" content="#2a1f4d">
+<meta name="description" content="一只用有向距离函数捏出来的淡紫黏土小猫，蜷在黏土月牙上睡着了。星星顺着她背上的弧度躺平，每六秒有一颗流星划过。六秒一觉，循环播放，无声。">
+<style>
+  :root { --night: #0f0a1f; --sky: #2a1f4d; --ink: #d9d3ee; --dim: #8f86b3; --moon: #e8cf84; --cat: #9d8ccf; }
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    position: relative;
+    margin: 0; min-height: 100%;
+    background: radial-gradient(1100px 700px at 50% 22%, var(--sky) 0%, #1a1333 48%, var(--night) 100%);
+    color: var(--ink);
+    font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", Georgia, serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 64px 20px 52px;
+  }
+  .back { position: absolute; top: 14px; left: 16px; margin: 0; font: 14px/1.6 system-ui, sans-serif; }
+  .back a { color: var(--dim); text-decoration: none; border-bottom: 1px solid rgba(143,134,179,.45); padding-bottom: 1px; }
+  .back a:hover { color: var(--ink); }
+  .room {
+    position: relative; padding: 14px;
+    border: 1px solid rgba(232,207,132,.22);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 30px 80px rgba(0,0,0,.55), 0 0 140px rgba(157,140,207,.12);
+    background: #0a0716;
+  }
+  .room::before, .room::after { content: ""; position: absolute; width: 14px; height: 14px; border-color: var(--moon); border-style: solid; opacity: .7; }
+  .room::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .room::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  video.cat {
+    display: block; width: min(92vw, 1000px); height: auto; aspect-ratio: 16 / 9;
+    background: #1a1333; cursor: pointer; border-radius: 2px;
+  }
+  video.cat:focus-visible { outline: 2px solid var(--moon); outline-offset: 3px; }
+  h1 { margin: 34px 0 6px; font-weight: 500; font-size: clamp(22px, 4vmin, 34px); letter-spacing: .42em; text-indent: .42em; color: var(--moon); text-shadow: 0 0 18px rgba(232,207,132,.25); }
+  p.sub { margin: 0; color: var(--dim); font-size: clamp(13px, 2vmin, 16px); letter-spacing: .14em; }
+  p.note { margin: 28px 0 0; max-width: 580px; text-align: center; line-height: 1.9; font-size: 15px; color: var(--ink); }
+  p.note em { font-style: normal; color: var(--cat); }
+  p.note b { font-weight: 500; color: var(--moon); }
+  p.hint { margin: 14px 0 0; font-size: 13px; color: var(--dim); letter-spacing: .08em; }
+  p.links { margin: 18px 0 0; font-size: 14px; letter-spacing: .1em; }
+  p.links a { color: var(--dim); text-decoration: none; border-bottom: 1px dotted rgba(143,134,179,.6); }
+  p.links a:hover { color: var(--ink); }
+  p.meta { margin: 20px 0 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; letter-spacing: .06em; color: var(--dim); text-align: center; }
+</style>
+</head>
+<body>
+  <p class="back"><a href="./">← Kiki 私人博物馆</a></p>
+  <div class="room">
+    <video class="cat" width="1280" height="720" preload="auto" autoplay muted loop playsinline
+      src="mooncat.mp4" poster="mooncat_poster.jpg" tabindex="0"
+      aria-label="一只淡紫色的黏土小猫蜷在黏土月牙上睡觉，背上压着五颗星星，身旁飘着 Zzz，每六秒有一颗流星从上方划过。点一下画面可以暂停或继续。">
+      这间屋子里有一段小视频：一只黏土小猫蜷在月牙上睡觉。你的浏览器不放视频的话，就看封面上的她吧。
+    </video>
+  </div>
+  <h1>月亮上的黏土小猫</h1>
+  <p class="sub">黏土小屋 · 六秒一觉 · 一段会自己循环的小片</p>
+  <p class="note">
+    她是哈基米，穿着星星，蜷在月牙上睡着了。
+    这只猫和这弯月亮都不是画出来的，是<em>捏</em>出来的：用<b>有向距离函数</b>一团一团地定义形状，
+    再在着色器里一像素一像素地算光线和阴影，所以表面才有那种软软的、被手指压过的黏土感。
+    月亮是一整块黏土片<b>挖掉一个圆</b>剩下的月牙；小猫蜷在上面，
+    五颗星星不是贴上去的，而是顺着她身体的<em>法线</em>一颗一颗躺平在背上。
+    她睡得很沉，身旁飘着三个 Z。每隔六秒，有一颗流星从上方慢慢划过去——
+    整段片子六秒，正好一觉，醒来又是同一颗流星。
+  </p>
+  <p class="hint">点一下画面，她就停一下；再点一下，继续睡。</p>
+  <p class="links"><a href="./lantern.html">同一片夜色里提灯的人 · 夜园提灯 ↗</a> · <a href="./wall-night.html">夜园花纹墙纸 ↗</a></p>
+  <p class="meta">SDF raymarch · 72 frames · 12 fps · 6 s loop · 1280×720 · h264 · silent · loops forever · 603 KB</p>
+  <script>
+    (function () {
+      var v = document.querySelector('video.cat');
+      if (!v) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        v.removeAttribute('autoplay');
+        v.pause();
+      }
+      var toggle = function () { if (v.paused) { v.play(); } else { v.pause(); } };
+      v.addEventListener('click', toggle);
+      v.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+      });
+    })();
+  </script>
+</body>
+</html>
