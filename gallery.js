@@ -4,7 +4,8 @@ const existing=[
  ['dragon-in-a-dragon','龙腹藏龙','数学','Dragon in a Dragon'],['wall-qinghua','青花','纹样','Blue and White'],['daughter-poems','花兒诗笺','诗笺','Poems from 花兒'],
  ['grow','花窗生长机','庭园','Living Window'],['wall-autumn','秋','纹样','Autumn'],['wall-meadow','草甸','纹样','Meadow'],
  ['windows','花漏窗','庭园','Garden Windows'],['walls','四面花墙','纹样','Four Patterned Walls'],
- ['mooncat','月亮上的黏土小猫','黏土','Clay Cat on the Moon']
+ ['mooncat','月亮上的黏土小猫','黏土','Clay Cat on the Moon'],
+ ['crab-bucket','螃蟹桶控制面板','机器','Crab Bucket Control Panel']
 ]
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num=n=>String(n).padStart(2,'0')
