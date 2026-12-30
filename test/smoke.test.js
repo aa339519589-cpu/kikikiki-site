@@ -94,3 +94,48 @@ test('all internal relative links in public/*.html resolve to existing files', (
 
   assert.deepEqual(broken, [], `Broken internal links found:\n${broken.join('\n')}`);
 });
+
+test('gallery reads museum/catalog.json from the snapshot and falls back to the builtin list', () => {
+  const gallery = require('../gallery');
+  const url = new URL('http://localhost/?room=%E6%9C%BA%E5%99%A8');
+  const page = (title) =>
+    Buffer.from(`<title>${title} · x</title><meta name="gallery" content="机器">`);
+  const entry = (out, title) => {
+    const m = out.match(new RegExp(`<small>(\\d+)</small><strong>${title}</strong>`));
+    assert.ok(m, `expected ${title} in the gallery output`);
+    return m[1];
+  };
+
+  const snapshot = new Map([
+    ['index.html', Buffer.from('<!--GALLERY-->')],
+    ['crab-bucket.html', page('螃蟹桶控制面板')],
+    ['crab-appeal.html', page('螃蟹桶申诉渠道实验')],
+    ['museum/crab-bucket.webp', Buffer.from('x')],
+    ['museum/crab-appeal.webp', Buffer.from('x')],
+    [
+      'museum/catalog.json',
+      Buffer.from(JSON.stringify({
+        existing: [['crab-appeal', '螃蟹桶申诉渠道实验', '机器', 'A'], ['crab-bucket', '螃蟹桶控制面板', '机器', 'B']],
+        whole: ['crab-bucket'],
+      })),
+    ],
+  ]);
+
+  const fromCatalog = gallery(PUBLIC_DIR, '<!--GALLERY-->', url, snapshot);
+  assert.equal(entry(fromCatalog, '螃蟹桶申诉渠道实验'), '01');
+  assert.equal(entry(fromCatalog, '螃蟹桶控制面板'), '02');
+  assert.match(fromCatalog, /class="print whole"><img src="\/museum\/crab-bucket\.webp"/);
+  assert.match(fromCatalog, /class="print "><img src="\/museum\/crab-appeal\.webp"/);
+  assert.doesNotMatch(fromCatalog, /<!--GALLERY-->/);
+
+  const withoutCatalog = new Map([...snapshot].filter(([k]) => k !== 'museum/catalog.json'));
+  const builtinOrder = gallery(PUBLIC_DIR, '<!--GALLERY-->', url, withoutCatalog);
+  assert.equal(entry(builtinOrder, '螃蟹桶控制面板'), '01');
+  assert.equal(entry(builtinOrder, '螃蟹桶申诉渠道实验'), '02');
+
+  const brokenCatalog = new Map([...snapshot, ['museum/catalog.json', Buffer.from('{"existing": ')]]);
+  assert.equal(gallery(PUBLIC_DIR, '<!--GALLERY-->', url, brokenCatalog), builtinOrder);
+
+  const wrongShape = new Map([...snapshot, ['museum/catalog.json', Buffer.from('{"existing": [["x"], 5]}')]]);
+  assert.equal(gallery(PUBLIC_DIR, '<!--GALLERY-->', url, wrongShape), builtinOrder);
+});
