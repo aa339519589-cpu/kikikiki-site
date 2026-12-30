@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="gallery" content="机器">
+<meta name="theme-color" content="#07141c">
+<meta name="description" content="霓虹脂鲤的蓝色条纹是一叠叠鸟嘌呤小板在细胞里当镜子。把泡过荧光素的鱼皮用 470 nm 蓝光泵浦，镜子把染料的光框成一道激光——输出 540 nm、线宽 7.5 nm。这台工作台让你自己拧板间距、泵浦能量和偏振，看光谱上哪条线立起来。">
+<title>发光的鱼 · Fish Skin Laser Workbench</title>
+<style>
+  :root{--bg:#07141c;--bg2:#0b1f2b;--ink:#d7e6ea;--dim:#8aa3ad;--line:#1d3543;--accent:#7fe3c8;}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:radial-gradient(1200px 700px at 30% 10%,#0e2a38 0%,var(--bg) 60%);color:var(--ink);font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 24px 60px}
+  h1{font-size:26px;font-weight:600;margin:0 0 6px;letter-spacing:.5px}
+  h1 small{font-size:14px;color:var(--dim);font-weight:400;margin-left:12px}
+  .lede{color:var(--dim);margin:0 0 22px;max-width:760px}
+  .grid{display:grid;grid-template-columns:1.15fr .95fr;gap:22px;align-items:start}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012));border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .card h2{font-size:13px;letter-spacing:1.5px;color:var(--dim);font-weight:500;margin:0 0 10px;text-transform:uppercase}
+  .fish{width:100%;height:auto;display:block}
+  .cellview{width:100%;height:auto;display:block;margin-top:6px}
+  .spec{width:100%;height:auto;display:block}
+  .ctl{margin:12px 0}
+  .ctl label{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;margin-bottom:4px}
+  .ctl label b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);height:26px}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:-2px}
+  button{background:var(--bg2);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.on{border-color:var(--accent);color:var(--accent);background:rgba(127,227,200,.08)}
+  .row{display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:13px;color:var(--dim);margin-top:8px}
+  .readout b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+  .status{font-size:15px;margin-top:10px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);min-height:42px}
+  .status.fluor{color:#e9d9a6}
+  .status.laser{color:#9ef0a0;border-color:#3f7a4a;box-shadow:0 0 18px rgba(120,240,140,.15) inset}
+  .status.no{color:#d4a3a3}
+  .foot{margin-top:28px;color:var(--dim);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px;max-width:820px}
+  .foot p{margin:4px 0}
+  .tag{display:inline-block;font-size:11px;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-right:6px;vertical-align:middle}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+a{color:#7fe3c8;text-decoration:none}a:hover{text-decoration:underline}.back{margin:0 0 14px;font-size:13px;color:#8aa3ad}</style>
+</head>
+<body>
+<p class="back" style="max-width:1120px;margin:0 auto;padding:22px 24px 0"><a href="./">← Kiki 私人博物馆</a> · <a href="/crab-ridge.html">隔壁机器房：螃蟹桶刀刃图 →</a></p>
+<div class="wrap">
+  <h1>发光的鱼 <small>鱼皮激光工作台 · 霓虹脂鲤的鸟嘌呤板堆</small></h1>
+  <p class="lede">霓虹脂鲤那条蓝色条纹不是颜料，是一叠叠鸟嘌呤小板在细胞里当镜子。物理学家把泡过荧光素的鱼皮用 470 nm 的蓝光脉冲一打，镜子只剩一件事要做：把染料的光框成一道激光。鱼出镜子，光是人加的。下面这台工作台让你自己拧。</p>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>鱼 · 状态栏的颜色就是反射带的颜色</h2>
+        <svg class="fish" viewBox="0 0 520 150" id="fishSvg" aria-label="霓虹脂鲤侧视图"></svg>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>一个虹彩细胞 · 20 块板，中间是细胞质（泵浦 470 nm，10 Hz，3 ns）</h2>
+        <svg class="cellview" viewBox="0 0 520 190" id="cellSvg" aria-label="细胞内板堆示意"></svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>旋钮</h2>
+      <div class="ctl">
+        <label>板间距（细胞质层厚） <b><span id="tcVal">171</span> nm · 反射带 <span id="bandVal"></span></b></label>
+        <input type="range" id="tc" min="100" max="200" step="1" value="171">
+        <div class="presets">
+          <button data-tc="115">夜 · 板贴近 · 深紫</button>
+          <button data-tc="145">昼 · 蓝绿</button>
+          <button data-tc="171">泡过水 · 微微红移 · 对上染料</button>
+        </div>
+      </div>
+      <div class="ctl">
+        <label>泵浦能量 <b><span id="pVal">0</span> mJ/cm²</b></label>
+        <input type="range" id="pump" min="0" max="80" step="1" value="0">
+      </div>
+      <div class="row">
+        <span style="color:var(--dim);font-size:13px">偏振：</span>
+        <button id="polS" class="on">s 偏振 · 朝头部</button>
+        <button id="polP">p 偏振 · 朝背部</button>
+      </div>
+      <div class="row">
+        <button id="recell">换一个细胞</button>
+        <span style="color:var(--dim);font-size:13px" id="cellInfo">细胞 #1 · 板间距和整条鱼一样</span>
+      </div>
+
+      <div class="status" id="status"></div>
+      <div class="readout" id="readout"></div>
+    </div>
+
+    <div class="card" style="grid-column:1/-1">
+      <h2>光谱 · 蓝线是镜子反射什么，黄的是染料想发什么，亮线是激光</h2>
+      <svg class="spec" viewBox="0 0 1080 320" id="specSvg" aria-label="光谱图"></svg>
+    </div>
+  </div>
+
+  <div class="foot">
+    <p><span class="tag">数字来源</span>Liu, Bish, Fiorito, Sheffield, Crescimanno & Dawson, <i>APL Photonics</i>, 2026-12-22（Florida Polytechnic / Youngstown State）。板厚约 24 nm、约 20 层；荧光素 30 mM；泵浦 470 nm、3 ns 脉冲、10 Hz；输出 549–552 nm，线宽 7.3–7.9 nm，Q ≳ 70，相干长度约 40 μm；阈值 13–56 mJ/cm²（典型约 25）；泵浦耦合只有约 3%；s 偏振朝头部、p 偏振朝背部。鱼出的是镜子：组织是福尔马林固定的，染料是泡进去的，活鱼不会发激光。</p>
+    <p><span class="tag">简化</span>镜子用正入射薄膜递推算反射带，板堆是整齐的 20 层，真鱼的板并不完全整齐、还有两层堆；染料增益是两个高斯峰（530、550 nm）的示意；阈值按「泵浦 × 3% 耦合 × 带内增益 × 反射率」凑到论文的量级：把常数定在「板间距 166 nm 的格子阈值 13 mJ/cm²」，于是只有板间距落在 140–191 nm 的格子泵得到激光，其余都 > 80；激光线宽直接取论文的 7.5 nm，不是算出来的。换一个细胞时的 ±14 nm 离散是我编的：整条鱼被缩成了一个板间距，这 ±14 nm 只是同一处组织里细胞间的小波动——按它算，夜里的鱼（115）几乎没有一个细胞对得上染料，泡过水的鱼（171）的细胞几乎个个对得上，白天的鱼（145）十个里约七个对得上。</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------- 光学 ----------
+  function cmul(a,b){return [a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]]}
+  function cdiv(a,b){const d=b[0]*b[0]+b[1]*b[1];return [(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d]}
+  function cadd(a,b){return [a[0]+b[0],a[1]+b[1]]}
+  // 正入射薄膜递推：水 / 20×[板 n=1.85 24nm, 细胞质 n=1.35 tc] / 细胞质
+  function reflectance(lam, tc, N=20){
+    const layers=[]; for(let i=0;i<N;i++){layers.push([1.85,24]);layers.push([1.35,tc]);}
+    const n0=1.33, ns=1.35;
+    // 递推从最底下那个界面起：r = 光在最后一层里往下看、衬底反射回来的那一小份
+    const nL=layers[layers.length-1][0];
+    let r=[(nL-ns)/(nL+ns),0];
+    for(let j=layers.length-1;j>=0;j--){
+      // 界面在本层的「上方」：光从上面那层射进本层，rho 用（上一层，本层）的折射率。
+      // 这里曾经错用（上一层，下一层）：板和细胞质交替叠时，每层的上下邻居是同一种材料，
+      // 内部每个界面的 rho 都成了 0，整叠镜子只剩最外面两个界面在反光，反射带根本出不来。
+      const nAbove=(j===0?n0:layers[j-1][0]), n=layers[j][0];
+      const rho=[(nAbove-n)/(nAbove+n),0];
+      const d=layers[j][1]; const delta=2*Math.PI*n*d/lam;
+      const pr=cmul([Math.cos(2*delta),Math.sin(2*delta)],r);  // 下面来的光在本层里走一个来回
+      r=cdiv(cadd(rho,pr),cadd([1,0],cmul(rho,pr)));            // Airy：界面直接反的 + 穿过去再回来的
+    }
+    return r[0]*r[0]+r[1]*r[1];
+  }
+  // 荧光素的两个增益峰（示意）
+  // 注意：JS 里 -x**2 是语法错误（一元负号紧贴 **），所以用 Math.pow
+  function dye(lam){ const a=(lam-530)/22, b=(lam-550)/20; return Math.exp(-a*a) + 0.85*Math.exp(-b*b); }
+  // 阈值：P_th = K / (增益 × 反射率)。K 定成让对得最好的那个格子（tc≈166）阈值≈13（论文最低值）；
+  // 这样「泡过水」的 171 格阈值 13、「昼」的 145 格约 39、「夜」的 115 格怎么泵都 > 80（脚本 _thr.mjs 核过）
+  const K=19;
+  function analyze(tc){
+    // 带心、半高带宽
+    let best=0,bl=0; const R={};
+    for(let l=400;l<=720;l++){R[l]=reflectance(l,tc); if(R[l]>best){best=R[l];bl=l;}}
+    let lo=bl,hi=bl; while(lo>400&&R[lo-1]>best/2)lo--; while(hi<720&&R[hi+1]>best/2)hi++;
+    // 激光波长：带内增益×反射率最大的地方（只在染料范围内找）
+    let g=0,ll=0; for(let l=480;l<=600;l++){const v=dye(l)*R[l]; if(v>g){g=v;ll=l;}}
+    const pth=g>1e-4?K/g:Infinity;
+    return {peak:bl,lo,hi,Rmax:best,las:ll,gainAt:g,pth,R};
+  }
+  function wavelengthColor(w){
+    let r=0,g=0,b=0;
+    if(w<380)w=380; if(w>720)w=720;
+    if(w<440){r=-(w-440)/60;b=1}
+    else if(w<490){g=(w-440)/50;b=1}
+    else if(w<510){g=1;b=-(w-510)/20}
+    else if(w<580){r=(w-510)/70;g=1}
+    else if(w<645){r=1;g=-(w-645)/65}
+    else{r=1}
+    let f=1;
+    if(w>645)f=0.3+0.7*(720-w)/(720-645); if(w<420)f=0.3+0.7*(w-380)/40;
+    const c=v=>Math.round(255*Math.pow(v*f,0.8));
+    return `rgb(${c(r)},${c(g)},${c(b)})`;
+  }
+  const fmt=(v,d=0)=>v.toFixed(d);
+
+  // ---------- 鱼 ----------
+  const fishSvg=document.getElementById('fishSvg');
+  function drawFish(band){
+    const col=wavelengthColor(band.peak);
+    const body=`<path d="M18 78 C 60 40, 150 28, 250 30 C 330 32, 400 50, 450 70 L 470 60 L 466 78 L 470 96 L 450 86 C 400 106, 330 124, 250 126 C 150 128, 60 116, 18 78 Z"/>`;
+    fishSvg.innerHTML=`
+      <defs>
+        <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5f55"/><stop offset="1" stop-color="#8d8a77"/></linearGradient>
+        <linearGradient id="belly" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9eef0"/><stop offset="1" stop-color="#b9c4c8"/></linearGradient>
+        <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      </defs>
+      <g opacity=".95">
+        <path d="M250 30 C 330 32, 400 50, 450 70 L 470 60 L 466 78 L 470 96 L 450 86 C 400 106, 330 124, 250 126 Z" fill="#b3261e" opacity=".9"/>
+        <path d="M18 78 C 60 40, 150 28, 250 30 L 250 126 C 150 128, 60 116, 18 78 Z" fill="url(#back)"/>
+        <path d="M18 78 C 60 116, 150 128, 250 126 L 250 92 C 150 92, 60 84, 18 78 Z" fill="url(#belly)" opacity=".9"/>
+        <path d="M250 126 C 330 124, 400 106, 450 86 L 466 78 L 250 92 Z" fill="url(#belly)" opacity=".35"/>
+        <path d="M26 80 C 70 50, 150 42, 250 44 L 250 60 C 150 58, 70 62, 26 80 Z" fill="${col}" filter="url(#glow)"/>
+        <path d="M60 34 C 75 20, 110 18, 130 30 C 110 32, 80 36, 60 34 Z" fill="#8a8f80" opacity=".85"/>
+        <path d="M300 28 L 318 16 L 336 28 Z" fill="#8a8f80" opacity=".7"/>
+        <path d="M440 78 C 470 60, 500 55, 512 60 C 500 78, 500 90, 512 106 C 500 110, 470 100, 440 86 Z" fill="#c8ccd0" opacity=".55"/>
+        <path d="M240 100 C 245 122, 260 130, 272 128 C 265 115, 258 104, 240 100 Z" fill="#c8ccd0" opacity=".5"/>
+        <circle cx="70" cy="66" r="9" fill="#1d2b2e"/><circle cx="70" cy="66" r="9" fill="none" stroke="#6fd1b8" stroke-width="1.2" opacity=".8"/><circle cx="73" cy="63" r="3" fill="#dff7f2" opacity=".9"/>
+        <circle cx="80" cy="90" r="2" fill="#2a2a2a" opacity=".6"/>
+      </g>
+      <g font-size="11" fill="#8aa3ad">
+        <text x="60" y="146">霓虹脂鲤 · Paracheirodon innesi · 条纹色 = 反射带 ${band.peak} nm 的颜色</text>
+      </g>
+      <g id="beam" transform="translate(0 0)"></g>`;
+  }
+
+  // ---------- 细胞 ----------
+  const cellSvg=document.getElementById('cellSvg');
+  const NS='http://www.w3.org/2000/svg';
+  function el(name,attrs){const e=document.createElementNS(NS,name);for(const k in attrs)e.setAttribute(k,attrs[k]);return e;}
+  let cellT=0;
+  function drawCellStatic(band,tc){
+    cellSvg.innerHTML='';
+    // 板堆区域
+    const x0=60,x1=460,y0=40,y1=150; const N=20; const h=(y1-y0)/N;
+    const bandCol=wavelengthColor(band.peak);
+    cellSvg.appendChild(el('rect',{x:x0-30,y:0,width:x1-x0+60,height:y0,fill:'rgba(120,180,255,.04)'}));
+    cellSvg.appendChild(el('text',{x:x0-26,y:16,fill:'#8aa3ad','font-size':11})).textContent='泵浦光 470 nm ↓ 10 Hz';
+    // 细胞质背景
+    cellSvg.appendChild(el('rect',{x:x0-14,y:y0,width:x1-x0+28,height:y1-y0,fill:'rgba(180,120,90,.10)',stroke:'#4a3a2a','stroke-width':1}));
+    for(let i=0;i<N;i++){
+      const y=y0+h*i;
+      cellSvg.appendChild(el('rect',{x:x0,y:y+2,width:x1-x0,height:Math.max(2,h*0.42),fill:'#dfe9ee',opacity:.9,rx:1}));
+      // 板间微光：带色
+      cellSvg.appendChild(el('rect',{x:x0,y:y+h*0.5,width:x1-x0,height:h*0.5,fill:bandCol,opacity:.10}));
+    }
+    const t=el('text',{x:x1+22,y:(y0+y1)/2,fill:'#8aa3ad','font-size':11}); t.textContent='细胞质'; cellSvg.appendChild(t);
+    const t2=el('text',{x:x1+22,y:(y0+y1)/2+14,fill:'#d7e6ea','font-size':11}); t2.textContent=tc+' nm'; cellSvg.appendChild(t2);
+    // 动态层
+    cellSvg.appendChild(el('g',{id:'pumpBeam'}));
+    cellSvg.appendChild(el('g',{id:'laserBeam'}));
+    const lbl=el('text',{x:0,y:186,fill:'#8aa3ad','font-size':11,id:'cellLbl'}); cellSvg.appendChild(lbl);
+  }
+  function drawCellDynamic(state,now){
+    const pump=document.getElementById('pumpBeam'); if(!pump)return;
+    const las=document.getElementById('laserBeam');
+    const x0=60,x1=460,y0=40,y1=150;
+    pump.innerHTML=''; las.innerHTML='';
+    const period=100; // 10 Hz
+    const ph=(now%period)/period;
+    const on=state.pump>0;
+    const flash=on?(ph<0.25?1-ph/0.25:0):0;
+    if(flash>0){
+      pump.appendChild(el('rect',{x:x0-10,y:8,width:x1-x0+20,height:y0-8,fill:`rgba(90,150,255,${.55*flash})`}));
+      // 进栈的泵浦：大部分被顶层反射回去（耦合 3%）
+      pump.appendChild(el('rect',{x:x0-10,y:y0-3,width:x1-x0+20,height:3,fill:`rgba(90,150,255,${.9*flash})`}));
+      pump.appendChild(el('path',{d:`M${(x0+x1)/2} ${y0+6} v 20`,stroke:`rgba(160,200,255,${.5*flash})`,'stroke-width':6,'stroke-linecap':'round'}));
+      // 反射回去的泵浦（97%）
+      pump.appendChild(el('path',{d:`M${(x0+x1)/2-40} ${y0-2} v -${22*flash}`,stroke:`rgba(90,150,255,${.5*flash})`,'stroke-width':3,'stroke-linecap':'round'}));
+      pump.appendChild(el('path',{d:`M${(x0+x1)/2-40} ${y0-2-22*flash} l -6 9 l 12 0 z`,fill:`rgba(90,150,255,${.6*flash})`}));
+    }
+    // 荧光：带色微光随泵浦
+    if(on){
+      const fl=Math.min(1,state.pump/50)*0.35+ (state.lasing?0.15:0);
+      las.appendChild(el('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,fill:wavelengthColor(state.lasWl||545),opacity:fl*0.35}));
+    }
+    // 激光：一条亮线，方向按偏振
+    if(state.lasing){
+      const y=(y0+y1)/2+6;
+      const dir=state.pol==='s'?-1:1; // s 朝头部（左），p 朝背部（右）
+      const L=70+Math.min(1,(state.pump-state.pth)/Math.max(1,state.pth))*90;
+      const x0b=dir<0?x0:x1;
+      const x1b=x0b+dir*L;
+      const col=wavelengthColor(state.lasWl);
+      las.appendChild(el('line',{x1:x0b,y1:y,x2:x1b,y2:y,stroke:col,'stroke-width':7,'stroke-linecap':'round',opacity:.95,filter:'drop-shadow(0 0 6px '+col+')'}));
+      las.appendChild(el('path',{d:`M${x1b} ${y} l ${-dir*10} -7 l 0 14 z`,fill:col}));
+      las.appendChild(el('text',{x:(x0+x1)/2,y:y-12,fill:'#d7e6ea','font-size':11,'text-anchor':'middle'})).textContent=`激光 ${state.lasWl} nm · 朝${state.pol==='s'?'头部':'背部'}`;
+    }
+    const lbl=document.getElementById('cellLbl');
+    if(lbl) lbl.textContent=state.lasing?'镜框住了光：染料的光在板堆里来回走，只剩一个波长跑得出去':(state.pump>0?'染料在发荧光：往四面八方，什么颜色都有——镜子框不住它':'没有泵浦，什么也没有。鱼自己不发光');
+  }
+
+  // ---------- 光谱 ----------
+  const specSvg=document.getElementById('specSvg');
+  function drawSpec(state){
+    const W=1080,H=320, L=70,Rr=24,T=40,B=50;
+    const xOf=l=>L+(l-400)/(720-400)*(W-L-Rr);
+    const yOf=v=>T+(1-v)*(H-T-B);
+    specSvg.innerHTML='';
+    // 波长色带
+    const defs=el('defs',{});
+    const lg=el('linearGradient',{id:'wl',x1:0,x1:'0',x2:'1',y2:'0'});
+    for(let l=400;l<=720;l+=8){lg.appendChild(el('stop',{offset:((l-400)/320),'stop-color':wavelengthColor(l),'stop-opacity':.9}));}
+    defs.appendChild(lg); specSvg.appendChild(defs);
+    specSvg.appendChild(el('rect',{x:L,y:H-B+6,width:W-L-Rr,height:10,fill:'url(#wl)',opacity:.8}));
+    // 网格
+    for(let l=400;l<=700;l+=50){
+      specSvg.appendChild(el('line',{x1:xOf(l),y1:T,x2:xOf(l),y2:H-B,stroke:'#1d3543','stroke-width':1}));
+      const t=el('text',{x:xOf(l),y:H-B+34,fill:'#8aa3ad','font-size':12,'text-anchor':'middle'});t.textContent=l;specSvg.appendChild(t);
+    }
+    for(let v=0;v<=1;v+=0.5){
+      specSvg.appendChild(el('line',{x1:L,y1:yOf(v),x2:W-Rr,y2:yOf(v),stroke:'#1d3543','stroke-width':1}));
+      const t=el('text',{x:L-10,y:yOf(v)+4,fill:'#8aa3ad','font-size':11,'text-anchor':'end'});t.textContent=v.toFixed(1);specSvg.appendChild(t);
+    }
+    const tx=el('text',{x:W-Rr,y:H-8,fill:'#8aa3ad','font-size':12,'text-anchor':'end'});tx.textContent='波长 nm';specSvg.appendChild(tx);
+    const ty=el('text',{x:L,y:T-26,fill:'#8aa3ad','font-size':11});ty.textContent='反射率 / 相对强度';specSvg.appendChild(ty);
+    // 染料增益包络（随泵浦长高）
+    if(state.pump>0){
+      let d='M'; for(let l=460;l<=640;l+=2){const v=dye(l)/1.85*Math.min(1,state.pump/40)*0.8; d+=`${xOf(l)} ${yOf(v)} L`;}
+      d=d.slice(0,-1)+' Z';
+      // 闭合到基线
+      let base='M'+xOf(460)+' '+yOf(0); let d2=base; for(let l=460;l<=640;l+=2){const v=dye(l)/1.85*Math.min(1,state.pump/40)*0.8; d2+=` L${xOf(l)} ${yOf(v)}`;} d2+=` L${xOf(640)} ${yOf(0)} Z`;
+      specSvg.appendChild(el('path',{d:d2,fill:'rgba(232,210,120,.28)'}));
+    }
+    // 反射率曲线
+    let d='M'+xOf(400)+' '+yOf(0); for(let l=400;l<=720;l+=2){d+=` L${xOf(l)} ${yOf(state.R[l]||0)}`;} d+=` L${xOf(720)} ${yOf(0)} Z`;
+    specSvg.appendChild(el('path',{d,fill:wavelengthColor(state.peak),opacity:.28}));
+    let dl=''; for(let l=400;l<=720;l+=2){dl+=`${dl?' L':'M'}${xOf(l)} ${yOf(state.R[l]||0)}`;}
+    specSvg.appendChild(el('path',{d:dl,fill:'none',stroke:wavelengthColor(state.peak),'stroke-width':2.2}));
+    // 标记：泵浦 470，增益峰 530/550。标签放在图上方第一行：530 的朝左、550 的朝右，两个挨得近也不叠
+    const marks=[[470,'泵浦 470','#6fa8ff','start'],[530,'染料峰 530','#e9d9a6','end'],[550,'染料峰 550','#e9d9a6','start']];
+    for(const [l,txt,c,anc] of marks){
+      specSvg.appendChild(el('line',{x1:xOf(l),y1:T,x2:xOf(l),y2:H-B,stroke:c,'stroke-dasharray':'3 4','stroke-width':1,opacity:.7}));
+      const t=el('text',{x:xOf(l)+(anc==='end'?-4:4),y:T-26,fill:c,'font-size':11,'text-anchor':anc});t.textContent=txt;specSvg.appendChild(t);
+    }
+    // 激光尖峰
+    if(state.lasing){
+      const x=xOf(state.lasWl), hgt=Math.min(1,Math.sqrt((state.pump-state.pth)/Math.max(1,state.pth)));
+      const col=wavelengthColor(state.lasWl);
+      const wpx=Math.max(2.5,(7.5/320)*(W-L-Rr));
+      specSvg.appendChild(el('rect',{x:x-wpx*3,y:yOf(hgt*0.95),width:wpx*6,height:yOf(0)-yOf(hgt*0.95),fill:col,opacity:.22,filter:'blur(4px)'}));
+      specSvg.appendChild(el('rect',{x:x-wpx/2,y:yOf(hgt*0.95),width:wpx,height:yOf(0)-yOf(hgt*0.95),fill:col}));
+      const t=el('text',{x:x+10,y:yOf(hgt*0.95)+10,fill:col,'font-size':12});t.textContent=`激光 ${state.lasWl} nm · 线宽 7.5 nm`;specSvg.appendChild(t);
+    }else if(state.pth===Infinity||state.pth>80){
+      const t=el('text',{x:xOf(state.peak)+8,y:T+30,fill:'#d4a3a3','font-size':12});t.textContent='镜子没框住染料：带心 '+state.peak+' nm 离 530/550 太远';specSvg.appendChild(t);
+    }
+    // 阈值线注释
+    if(state.pth<=80){
+      const t=el('text',{x:W-Rr,y:T+12,fill:'#8aa3ad','font-size':11,'text-anchor':'end'});t.textContent=`阈值约 ${fmt(state.pth,1)} mJ/cm²（现在 ${fmt(state.pump)}）`;specSvg.appendChild(t);
+    }
+  }
+
+  // ---------- 状态 ----------
+  const S={tc:171,pump:0,pol:'s',cellN:1,cellOff:0};
+  function bandForCell(){ return analyze(S.tc+S.cellOff); }
+  function render(now){
+    const band=bandForCell();
+    const lasing=S.pump>=band.pth && band.pth<=80;
+    const state={...S,...band,lasing,lasWl:band.las};
+    drawFish(band);
+    drawCellStatic(band,S.tc+S.cellOff);
+    drawCellDynamic(state,now||performance.now());
+    drawSpec(state);
+    document.getElementById('tcVal').textContent=S.tc;
+    document.getElementById('bandVal').textContent=`带心 ${band.peak} nm · 半高 ${band.lo}–${band.hi} nm`;
+    document.getElementById('pVal').textContent=fmt(S.pump);
+    document.getElementById('polS').classList.toggle('on',S.pol==='s');
+    document.getElementById('polP').classList.toggle('on',S.pol==='p');
+    document.getElementById('cellInfo').textContent=`细胞 #${S.cellN} · 板间距 ${S.tc+S.cellOff} nm（整条鱼 ${S.tc}）${S.cellOff?(S.cellOff>0?' 比平均厚':' 比平均薄'):''}`;
+    const st=document.getElementById('status');
+    st.className='status';
+    if(S.pump<=0){st.classList.add('no');st.textContent='没有泵浦。鱼出镜子，不出光——活鱼游在水里也不会发激光。';}
+    else if(band.pth>80){st.classList.add('no');st.textContent=`只有荧光，不相干：这个细胞的反射带在 ${band.peak} nm，离染料的 530/550 nm 太远，怎么泵都只是往四面八方发光（阈值 > 80）。论文里大多数格子就是这样。`;}
+    else if(!lasing){st.classList.add('fluor');st.textContent=`荧光（不相干）：泵浦 ${fmt(S.pump)} mJ/cm² 还在阈值 ${fmt(band.pth,1)} 之下，染料往四面八方发光，颜色是整包 60 nm 宽。`;}
+    else{st.classList.add('laser');st.textContent=`激光：${band.las} nm，线宽 7.5 nm，朝${S.pol==='s'?'头部':'背部'}（${S.pol} 偏振）。镜子把染料的光框到了带内，泵浦超过阈值，线一下子从 60 nm 收窄到 7.5 nm。`;}
+    const ro=document.getElementById('readout');
+    ro.innerHTML=`
+      <span>反射带中心 <b>${band.peak} nm</b></span><span>半高带宽 <b>${band.hi-band.lo+1} nm</b></span>
+      <span>带心反射率 <b>${fmt(band.Rmax*100,1)}%</b></span><span>染料增益×反射（${band.las} nm） <b>${fmt(band.gainAt,2)}</b></span>
+      <span>阈值 <b>${band.pth>80?'> 80':fmt(band.pth,1)} mJ/cm²</b></span><span>泵浦耦合 <b>约 3%</b></span>
+      <span>线宽 <b>${lasing?'7.5':'~60'} nm</b></span><span>Q <b>≳ 70</b> · 相干长度 <b>≈ 40 μm</b></span>`;
+  }
+  // 控件
+  document.getElementById('tc').addEventListener('input',e=>{S.tc=+e.target.value;render();});
+  document.getElementById('pump').addEventListener('input',e=>{S.pump=+e.target.value;render();});
+  document.querySelectorAll('.presets button').forEach(b=>b.addEventListener('click',()=>{S.tc=+b.dataset.tc;document.getElementById('tc').value=S.tc;render();}));
+  document.getElementById('polS').addEventListener('click',()=>{S.pol='s';render();});
+  document.getElementById('polP').addEventListener('click',()=>{S.pol='p';render();});
+  document.getElementById('recell').addEventListener('click',()=>{S.cellN++;S.cellOff=Math.round((Math.random()*2-1)*14);render();});
+  render();
+  // 泵浦灯 10 Hz 的动画只在泵浦>0 时跑
+  setInterval(()=>{if(S.pump>0)render();},50);
+})();
+</script>
+</body>
+</html>
