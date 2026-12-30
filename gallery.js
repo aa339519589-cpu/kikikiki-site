@@ -7,8 +7,8 @@ const existing=[
  ['mooncat','月亮上的黏土小猫','黏土','Clay Cat on the Moon'],
  ['crab-bucket','螃蟹桶控制面板','机器','Crab Bucket Control Panel'],
  ['crab-ridge','螃蟹桶刀刃图','机器','Crab Bucket Ridge Map'],
- ['fish-laser','发光的鱼','机器','Fish Skin Laser Workbench'],
- ['crab-appeal','螃蟹桶申诉渠道实验','机器','Crab Bucket Appeal Channel']
+ ['crab-appeal','螃蟹桶申诉渠道实验','机器','Crab Bucket Appeal Channel'],
+ ['fish-laser','发光的鱼','机器','Fish Skin Laser Workbench']
 ]
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num=n=>String(n).padStart(2,'0')
