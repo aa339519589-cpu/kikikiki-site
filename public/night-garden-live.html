@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夜园锁屏实况 · Night Garden Live Wallpaper</title>
+<meta name="gallery" content="庭园">
+<meta name="theme-color" content="#0d1326">
+<style>
+  :root { --night: #0d1326; --ink: #c9d3ea; --dim: #7e8bb0; --moon: #f6e7a8; --lamp: #dfe9ff; }
+  * { box-sizing: border-box; }
+  body {
+    position: relative;
+    margin: 0; min-height: 100%;
+    background: radial-gradient(1200px 800px at 30% 15%, #1a2547 0%, var(--night) 55%, #070a14 100%);
+    color: var(--ink);
+    font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", Georgia, serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 64px 20px 52px;
+  }
+  .back { position: absolute; top: 14px; left: 16px; margin: 0; font: 14px/1.6 system-ui, sans-serif; }
+  .back a { color: var(--dim); text-decoration: none; border-bottom: 1px solid rgba(126, 139, 176, .45); padding-bottom: 1px; }
+  .back a:hover { color: var(--ink); }
+  .frame {
+    position: relative; padding: 12px;
+    border: 1px solid rgba(246, 231, 168, 0.22);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 30px 80px rgba(0,0,0,.55), 0 0 120px rgba(120,160,255,.08);
+    background: #0a0f1f;
+  }
+  .frame::before, .frame::after { content: ""; position: absolute; width: 14px; height: 14px; border-color: var(--moon); border-style: solid; opacity: .7; }
+  .frame::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .frame::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  img.phone { display: block; width: min(58vmin, 300px); height: auto; aspect-ratio: 640 / 1386; image-rendering: pixelated; background: #1a2540; }
+  h1 { margin: 34px 0 6px; font-weight: 500; font-size: clamp(22px, 4vmin, 34px); letter-spacing: .42em; text-indent: .42em; color: var(--moon); text-shadow: 0 0 18px rgba(246,231,168,.25); text-align: center; }
+  p.sub { margin: 0; color: var(--dim); font-size: clamp(13px, 2vmin, 16px); letter-spacing: .14em; text-align: center; }
+  .note { margin: 30px auto 0; max-width: 600px; line-height: 1.9; font-size: 15px; }
+  .note h2 { margin: 26px 0 6px; font-weight: 500; font-size: 17px; letter-spacing: .2em; color: var(--lamp); }
+  .note p { margin: 0 0 8px; }
+  .note em { font-style: normal; color: var(--lamp); }
+  .note small { color: var(--dim); font-size: 13px; }
+  .files { margin: 14px 0 0; display: grid; gap: 8px; }
+  .files a { display: block; padding: 10px 14px; border: 1px solid rgba(126,139,176,.35); border-radius: 6px; color: var(--ink); text-decoration: none; background: rgba(10,15,31,.6); font-size: 14px; letter-spacing: .06em; }
+  .files a:hover { border-color: var(--moon); color: var(--moon); }
+  .files a span { float: right; color: var(--dim); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+  p.links { margin: 22px 0 0; font-size: 14px; letter-spacing: .1em; text-align: center; }
+  p.links a { color: var(--dim); text-decoration: none; border-bottom: 1px dotted rgba(126,139,176,.6); margin: 0 8px; }
+  p.links a:hover { color: var(--ink); }
+  p.meta { margin: 20px 0 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; letter-spacing: .06em; color: var(--dim); text-align: center; }
+</style>
+</head>
+<body>
+  <p class="back"><a href="./">← Kiki 私人博物馆</a></p>
+  <div class="frame">
+    <img class="phone" src="/museum/night-garden-live.png" width="1280" height="2772" alt="夜园的竖幅：天很高，月亮在左上，底下是花园。提灯人沿着花丛小路往下走，一路照亮身旁的花，最后在右下角守着一朵花。">
+  </div>
+  <h1>夜园锁屏实况</h1>
+  <p class="sub">给 iPhone 的会动壁纸 · 一张三秒钟的实况照片</p>
+  <div class="note">
+    <p>
+      这是夜园提灯的<em>竖幅版</em>：天更高，月亮在左上，底下是花园。把它做成了一段<em>三秒</em>的动画——
+      提灯人从月亮底下出发，沿着花丛小路往下走，一路照亮身旁的花，最后在右下角安顿下来，守着一朵花。
+      封面停在最后一帧，所以手机安静不动的时候，看见的就是提灯人守着花的样子；每次点亮屏幕，它才把这三秒钟走一遍。
+    </p>
+    <p><small>iPhone 的规矩：只有<em>锁定屏幕</em>那一层能用会动的实况照片，主屏幕图标后面那一层只能是静止图。iOS 16 以上都支持。</small></p>
+
+    <h2>路一 · 只用手机</h2>
+    <p>
+      用 iPhone 的 Safari 打开这一页，下载<em>三秒短片</em>，再用 App Store 里「视频转实况」一类的 App（例如 <em>intoLive</em>）把它存成一张实况照片，
+      然后到「设置 → 壁纸 → 添加新壁纸」里选这张实况，设为<em>锁定屏幕</em>。
+      <small>短片在 App 里一般可以选封面帧，选最后一帧（提灯人守着花）就和这里一样。如果点链接后是在播放而不是下载，长按链接选「下载链接文件」。</small>
+    </p>
+    <div class="files">
+      <a href="/night-garden-live/night-garden-lantern-3s.mp4" download>三秒短片（给手机上的 App 用）<span>.mp4 · 0.9 MB</span></a>
+    </div>
+
+    <h2>路二 · 经过电脑的「照片」</h2>
+    <p>
+      压缩包里是一对文件：一张 JPEG 和一段 MOV，里面写着同一个<em>配对编号</em>，封面时刻也标好了。
+      在电脑的「照片」里把两个文件<em>一起</em>导入，它应该被认成一张实况照片，再通过 iCloud 照片同步到手机，就能拿去当锁屏壁纸。
+      两个压缩包是同一张封面的两种写法，先试「定时轨版」，不认再试「简版」；一个文件夹里只放一对，不要把两段 MOV 混在一起。
+      <small>这条路上哪一步会卡住我没法预先知道，请把卡住时看到的现象告诉我。</small>
+    </p>
+    <div class="files">
+      <a href="/night-garden-live/night-garden-live-timed.zip" download>定时轨版 · IMG_0001.JPG + IMG_0001.MOV<span>.zip · 1.2 MB</span></a>
+      <a href="/night-garden-live/night-garden-live-simple.zip" download>简版 · IMG_0001.JPG + IMG_0001.MOV<span>.zip · 1.2 MB</span></a>
+      <a href="/night-garden-live/night-garden-live-cover.jpg" download>封面 · 1280×2772 静止图（主屏幕可用）<span>.jpg · 0.9 MB</span></a>
+    </div>
+
+    <h2>我做过的核对，和没做的</h2>
+    <p>
+      我没有 iPhone。在电脑上核对了：封面的配对编号和两段 MOV 里的编号一致；封面时刻都是 2.9667 秒（三秒片的最后一帧）；两段 MOV 都是 3.000 秒、90 帧。
+      <em>没有</em>核对的是：「照片」会不会把这对文件当成实况照片，以及手机上播放的样子——这两样只有拿到手机才能验证。
+    </p>
+  </div>
+  <p class="links"><a href="./lantern.html">夜园提灯 ↗</a><a href="./wall-night.html">夜园花纹墙纸 ↗</a></p>
+  <p class="meta">1280×2772 · 3 s · 90 frames · cover = last frame · paired by content identifier</p>
+</body>
+</html>
