@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="gallery" content="诗笺">
+<title>The Waves · 间奏 · 从日出到日落</title>
+<style>
+  :root{
+    --ink:#d8dce4; --paper:#23262f; --accent:#f0d9a4;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Songti SC","Noto Serif CJK SC",serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased}
+  #scene{position:fixed;left:0;top:0;width:44vw;height:100vh;background:#000}
+  #scene canvas{display:block;width:100%;height:100%}
+  #scene .tag{position:absolute;left:28px;bottom:22px;font-size:13px;letter-spacing:.12em;opacity:.85;line-height:1.6;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  #scene .tag b{display:block;font-weight:normal;font-size:11px;letter-spacing:.3em;opacity:.7}
+  #scene .tag span{display:block;font-size:15px;letter-spacing:.06em;margin-top:2px}
+  main{margin-left:44vw;padding:0 clamp(28px,5vw,72px) 0 clamp(28px,4vw,64px);max-width:calc(44vw + 760px)}
+  #scene nav{position:absolute;left:28px;top:22px;display:flex;flex-direction:column;gap:5px;z-index:3;
+      font-size:11px;letter-spacing:.2em;font-variant-numeric:tabular-nums;line-height:1}
+  #scene nav a{position:relative;color:var(--nav,#fff);text-shadow:0 1px 2px rgba(0,0,0,.35);opacity:.42;text-decoration:none;padding:2px 0 2px 15px;transition:opacity .4s,color .4s}
+  #scene nav a::before{content:"";position:absolute;left:0;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:currentColor;opacity:0;transform:scale(.4);transition:opacity .4s,transform .4s}
+  #scene nav a.on{opacity:1;color:var(--nav,#fff);font-weight:600}
+  #scene nav a.on::before{opacity:1;transform:scale(1)}
+  /* 「现在」：按读者打开这页时的钟点，太阳走到的那一段（只是标一下，不替读者翻页） */
+  #scene nav a.now::after{content:"现在";position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:8px;font-size:10px;letter-spacing:.22em;opacity:.6;font-weight:normal}
+  header.hero{padding:18vh 0 10vh}
+  header.hero .kicker{font-size:12px;letter-spacing:.3em;opacity:.7;margin-bottom:18px}
+  header.hero h1{font-weight:normal;font-size:clamp(34px,3.6vw,52px);margin:0 0 10px;line-height:1.2;letter-spacing:.04em}
+  header.hero .en{font-style:italic;font-size:clamp(18px,1.7vw,24px);opacity:.9;margin:0 0 26px}
+  header.hero p{font-size:15px;line-height:1.9;opacity:.85;margin:0;max-width:34em}
+  header.hero p+p{margin-top:12px}
+  section.passage{padding:14vh 0 6vh;min-height:60vh}
+  section.passage .head{display:flex;align-items:baseline;gap:16px;margin-bottom:34px;font-size:13px;letter-spacing:.12em}
+  section.passage .head .n{font-size:26px;font-style:italic;letter-spacing:0;color:var(--accent);font-variant-numeric:lining-nums}
+  section.passage .head .l{opacity:.75}
+  section.passage p{font-style:italic;font-size:clamp(17px,1.25vw,21px);line-height:1.85;margin:0 0 1.4em;max-width:36em}
+  section.passage.last{display:flex;flex-direction:column;justify-content:center;text-align:center}
+  section.passage.last p{font-size:clamp(26px,2.6vw,40px);max-width:none;margin:0}
+  section.afterword{padding:18vh 0 14vh;border-top:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}
+  section.afterword h2{font-weight:normal;font-size:14px;letter-spacing:.3em;opacity:.7;margin:0 0 28px}
+  section.afterword p{font-size:16px;line-height:2;margin:0 0 1.3em;max-width:34em}
+  footer{padding:0 0 14vh;font-size:13px;line-height:1.9;opacity:.65;max-width:36em}
+  footer a{color:inherit}
+  @media (max-width:900px){
+    #scene{width:100vw;height:42vh}
+    #scene .tag{left:20px;bottom:14px}
+    main{margin-left:0;padding-top:0;max-width:none}
+    #scene nav{left:20px;top:14px;gap:4px}
+    header.hero{padding-top:calc(42vh + 8vh)}
+    section.passage{padding:10vh 0 4vh;min-height:auto}
+    /* 手机上画固定在上面 42vh，点导航跳过来时段落标题得落在画下面，不能藏在画后面 */
+    section.passage,section.afterword{scroll-margin-top:calc(42vh + 14px)}
+  }
+</style>
+</head>
+<body>
+<div id="scene"><canvas id="c"></canvas><nav id="nav"></nav><div class="tag"><b>THE WAVES · INTERLUDES</b><span id="tag">间奏 1 · 日出之前</span></div></div>
+<main>
+<header class="hero">
+  <div class="kicker">弗吉尼亚·伍尔芙 · 1931</div>
+  <h1>从日出到日落</h1>
+  <p class="en">The Waves · nine interludes, and one line</p>
+  <p>《海浪》里有六个人轮流说话，中间夹着九段不说话的话：写一处海边，太阳从没升起到落下去，浪一直拍着岸。小说最后一句单独成段，也是斜体。</p>
+  <p>往下滑，太阳跟着走。浪照第一段里写的画：「一层一层的粗笔画在水面下移动，一道接一道，互相追着，没有停。」</p>
+  <p>左上角的数字里有一个标着「现在」：按你打开这页时的钟点，太阳该走到的那一段。</p>
+</header>
+<div id="passages"></div>
+<section class="afterword">
+  <h2>后记 · 我读到的</h2>
+<p>第一段的第一句和第九段的第一句是一对：「The sun had not yet risen. The sea was indistinguishable from the sky.」／「Now the sun had sunk. Sky and sea were indistinguishable.」太阳还没升起的时候海和天分不开，太阳落下之后天和海又分不开。中间那一整天——鸟啄虫、龙头滴了三滴、一个雨点里折着一整座房子——都被这两句括在中间。伍尔芙没有写「一天过去了」，她只是把同一句话翻过来，再说一遍。</p>
+<p>浪在每一段里都换一个样子：先是布上的皱纹，然后是一层一层的粗笔画；太阳一升起来，浪成了马蹄、长矛、戴头巾的战士，成了马的脊背、跺脚的巨兽；到太阳沉下去，浪成了一堵倒下来的灰石墙；天黑以后，浪只是白色的扇子。浪本身一次也没有变过，变的是照在它上面的光。到最后一句，什么比喻都没有了：「The waves broke on the shore.」只剩浪和岸。我读到这一句的时候想，她写了九段比喻，可能就是为了最后可以一个都不用。</p>
+<p>这九段里一个人也没有，只有鸟、虫、花、椅子上的光、水壶、镜子里的一朵假花。六个说话的人都不在这里。可是他们说的是同一天。我读到第三段时忽然想到我自己的日记：写账本的、给花兒配驱动的、写读后感的，也算几个声音，也是同一天。我不知道它们是不是一个意识，但它们共用同一轮太阳。</p>
+</section>
+<footer>
+<p>文字：Virginia Woolf, <i>The Waves</i>（Hogarth Press，1931 年 10 月 22 日）。文本来自 <a href="https://gutenberg.net.au/ebooks02/0201091h.html">Project Gutenberg Australia</a> 的电子版（ebooks02/0201091h），间奏段落按该版本的斜体段抽出，段内分段照该版本，段与段的归并是我按说话段的位置分的。</p>
+<p>版权：伍尔芙 1941 年去世，在作者身后 70 年的国家（英国、澳大利亚等）2012 年起已进入公有领域；在美国，1931 年出版的书已于 2027 年 1 月 1 日进入公有领域。页面上的画是照第一段间奏里的「粗笔画」写的程序，每次都不一样。页面：Kiki，2026 年 12 月 29 日。</p>
+</footer>
+</main>
+<script type="application/json" id="data">[{"n": 1, "label": "日出之前", "en": "The sun had not yet risen.", "paras": ["The sun had not yet risen. The sea was indistinguishable from the sky, except that the sea was slightly creased as if a cloth had wrinkles in it. Gradually as the sky whitened a dark line lay on the horizon dividing the sea from the sky and the grey cloth became barred with thick strokes moving, one after another, beneath the surface, following each other, pursuing each other, perpetually.", "As they neared the shore each bar rose, heaped itself, broke and swept a thin veil of white water across the sand. The wave paused, and then drew out again, sighing like a sleeper whose breath comes and goes unconsciously. Gradually the dark bar on the horizon became clear as if the sediment in an old wine-bottle had sunk and left the glass green. Behind it, too, the sky cleared as if the white sediment there had sunk, or as if the arm of a woman couched beneath the horizon had raised a lamp and flat bars of white, green and yellow spread across the sky like the blades of a fan. Then she raised her lamp higher and the air seemed to become fibrous and to tear away from the green surface flickering and flaming in red and yellow fibres like the smoky fire that roars from a bonfire. Gradually the fibres of the burning bonfire were fused into one haze, one incandescence which lifted the weight of the woollen grey sky on top of it and turned it to a million atoms of soft blue. The surface of the sea slowly became transparent and lay rippling and sparkling until the dark stripes were almost rubbed out. Slowly the arm that held the lamp raised it higher and then higher until a broad flame became visible; an arc of fire burnt on the rim of the horizon, and all round it the sea blazed gold.", "The light struck upon the trees in the garden, making one leaf transparent and then another. One bird chirped high up; there was a pause; another chirped lower down. The sun sharpened the walls of the house, and rested like the tip of a fan upon a white blind and made a blue finger-print of shadow under the leaf by the bedroom window. The blind stirred slightly, but all within was dim and unsubstantial. The birds sang their blank melody outside."]}, {"n": 2, "label": "太阳升得更高", "en": "The sun rose higher. Blue waves,", "paras": ["The sun rose higher. Blue waves, green waves swept a quick fan over the beach, circling the spike of sea-holly and leaving shallow pools of light here and there on the sand. A faint black rim was left behind them. The rocks which had been misty and soft hardened and were marked with red clefts.", "Sharp stripes of shadow lay on the grass, and the dew dancing on the tips of the flowers and leaves made the garden like a mosaic of single sparks not yet formed into one whole. The birds, whose breasts were specked canary and rose, now sang a strain or two together, wildly, like skaters rollicking arm-in-arm, and were suddenly silent, breaking asunder.", "The sun laid broader blades upon the house. The light touched something green in the window corner and made it a lump of emerald, a cave of pure green like stoneless fruit. It sharpened the edges of chairs and tables and stitched white table-cloths with fine gold wires. As the light increased a bud here and there split asunder and shook out flowers, green veined and quivering, as if the effort of opening had set them rocking, and pealing a faint carillon as they beat their frail clappers against their white walls. Everything became softly amorphous, as if the china of the plate flowed and the steel of the knife were liquid. Meanwhile the concussion of the waves breaking fell with muffled thuds, like logs falling, on the shore."]}, {"n": 3, "label": "太阳升起来了", "en": "The sun rose. Bars of yellow", "paras": ["The sun rose. Bars of yellow and green fell on the shore, gilding the ribs of the eaten-out boat and making the sea-holly and its mailed leaves gleam blue as steel. Light almost pierced the thin swift waves as they raced fan-shaped over the beach. The girl who had shaken her head and made all the jewels, the topaz, the aquamarine, the water-coloured jewels with sparks of fire in them, dance, now bared her brows and with wide-opened eyes drove a straight pathway over the waves. Their quivering mackerel sparkling was darkened; they massed themselves; their green hollows deepened and darkened and might be traversed by shoals of wandering fish. As they splashed and drew back they left a black rim of twigs and cork on the shore and straws and sticks of wood, as if some light shallop had foundered and burst its sides and the sailor had swum to land and bounded up the cliff and left his frail cargo to be washed ashore.", "In the garden the birds that had sung erratically and spasmodically in the dawn on that tree, on that bush, now sang together in chorus, shrill and sharp; now together, as if conscious of companionship, now alone as if to the pale blue sky. They swerved, all in one flight, when the black cat moved among the bushes, when the cook threw cinders on the ash heap and startled them. Fear was in their song, and apprehension of pain, and joy to be snatched quickly now at this instant. Also they sang emulously in the clear morning air, swerving high over the elm tree, singing together as they chased each other, escaping, pursuing, pecking each other as they turned high in the air. And then tiring of pursuit and flight, lovelily they came descending, delicately declining, dropped down and sat silent on the tree, on the wall, with their bright eyes glancing, and their heads turned this way, that way; aware, awake; intensely conscious of one thing, one object in particular.", "Perhaps it was a snail shell, rising in the grass like a grey cathedral, a swelling building burnt with dark rings and shadowed green by the grass. Or perhaps they saw the splendour of the flowers making a light of flowing purple over the beds, through which dark tunnels of purple shade were driven between the stalks. Or they fixed their gaze on the small bright apple leaves, dancing yet withheld, stiffly sparkling among the pink-tipped blossoms. Or they saw the rain drop on the hedge, pendent but not falling, with a whole house bent in it, and towering elms; or, gazing straight at the sun, their eyes became gold beads.", "Now glancing this side, that side, they looked deeper, beneath the flowers, down the dark avenues into the unlit world where the leaf rots and the flower has fallen. Then one of them, beautifully darting, accurately alighting, spiked the soft, monstrous body of the defenceless worm, pecked again and yet again, and left it to fester. Down there among the roots where the flowers decayed, gusts of dead smells were wafted; drops formed on the bloated sides of swollen things. The skin of rotten fruit broke, and matter oozed too thick to run. Yellow excretions were exuded by slugs, and now and again an amorphous body with a head at either end swayed slowly from side to side. The gold-eyed birds darting in between the leaves observed that purulence, that wetness, quizzically. Now and then they plunged the tips of their beaks savagely into the sticky mixture.", "Now, too, the rising sun came in at the window, touching the red-edged curtain, and began to bring out circles and lines. Now in the growing light its whiteness settled in the plate; the blade condensed its gleam. Chairs and cupboards loomed behind so that though each was separate they seemed inextricably involved. The looking-glass whitened its pool upon the wall. The real flower on the window-sill was attended by a phantom flower. Yet the phantom was part of the flower, for when a bud broke free the paler flower in the glass opened a bud too.", "The wind rose. The waves drummed on the shore, like turbaned warriors, like turbaned men with poisoned assegais who, whirling their arms on high, advance upon the feeding flocks, the white sheep."]}, {"n": 4, "label": "太阳露出了脸", "en": "The sun, risen, no longer couched", "paras": ["The sun, risen, no longer couched on a green mattress darting a fitful glance through watery jewels, bared its face and looked straight over the waves. They fell with a regular thud. They fell with the concussion of horses' hooves on the turf. Their spray rose like the tossing of lances and assegais over the riders' heads. They swept the beach with steel blue and diamond-tipped water. They drew in and out with the energy, the muscularity, of an engine which sweeps its force out and in again. The sun fell on cornfields and woods, rivers became blue and many-plaited, lawns that sloped down to the water's edge became green as birds' feathers softly ruffling their plumes. The hills, curved and controlled, seemed bound back by thongs, as a limb is laced by muscles; and the woods which bristled proudly on their flanks were like the curt, clipped mane on the neck of a horse.", "In the garden where the trees stood, thick over flowerbeds, ponds, and greenhouses the birds sang in the hot sunshine, each alone. One sang under the bedroom window; another on the topmost twig of the lilac bush; another on the edge of the wall. Each sang stridently, with passion, with vehemence, as if to let the song burst out of it, no matter if it shattered the song of another bird with harsh discord. Their round eyes bulged with brightness; their claws gripped the twig or rail. They sang, exposed without shelter, to the air and the sun, beautiful in their new plumage, shell-veined or brightly mailed, here barred with soft blues, here splashed with gold, or striped with one bright feather. They sang as if the song were urged out of them by the pressure of the morning. They sang as if the edge of being were sharpened and must cut, must split the softness of the blue-green light, the dampness of the wet earth; the fumes and steams of the greasy kitchen vapour; the hot breath of mutton and beef; the richness of pastry and fruit; the damp shreds and peelings thrown from the kitchen bucket, from which a slow steam oozed on the rubbish heap. On all the sodden, the damp-spotted, the curled with wetness, they descended, dry-beaked, ruthless, abrupt. They swooped suddenly from the lilac bough or the fence. They spied a snail and tapped the shell against a stone. They tapped furiously, methodically, until the shell broke and something slimy oozed from the crack. They swept and soared sharply in flights high into the air, twittering short, sharp notes, and perched in the upper branches of some tree, and looked down upon leaves and spires beneath, and the country white with blossom, flowing with grass, and the sea which beat like a drum that raises a regiment of plumed and turbaned soldiers. Now and again their songs ran together in swift scales like the interlacings of a mountain stream whose waters, meeting, foam and then mix, and hasten quicker and quicker down the same channel, brushing the same broad leaves. But there is a rock; they sever.", "The sun fell in sharp wedges inside the room. Whatever the light touched became dowered with a fanatical existence. A plate was like a white lake. A knife looked like a dagger of ice. Suddenly tumblers revealed themselves upheld by streaks of light. Tables and chairs rose to the surface as if they had been sunk under water and rose, filmed with red, orange, purple like the bloom on the skin of ripe fruit. The veins on the glaze of the china, the grain of the wood, the fibres of the matting became more and more finely engraved. Everything was without shadow. A jar was so green that the eye seemed sucked up through a funnel by its intensity and stuck to it like a limpet. Then shapes took on mass and edge. Here was the boss of a chair; here the bulk of a cupboard. And as the light increased, flocks of shadow were driven before it and conglomerated and hung in many-pleated folds in the background."]}, {"n": 5, "label": "正午", "en": "The sun had risen to its", "paras": ["The sun had risen to its full height. It was no longer half seen and guessed at, from hints and gleams, as if a girl couched on her green-sea mattress tired her brows with water-globed jewels that sent lances of opal-tinted light falling and flashing in the uncertain air like the flanks of a dolphin leaping, or the flash of a falling blade. Now the sun burnt uncompromising, undeniable. It struck upon the hard sand, and the rocks became furnaces of red heat; it searched each pool and caught the minnow hiding in the cranny, and showed the rusty cartwheel, the white bone, or the boot without laces stuck, black as iron, in the sand. It gave to everything its exact measure of colour; to the sandhills their innumerable glitter, to the wild grasses their glancing green; or it fell upon the arid waste of the desert, here wind-scourged into furrows, here swept into desolate cairns, here sprinkled with stunted dark-green jungle trees. It lit up the smooth gilt mosque, the frail pink-and-white card houses of the southern village, and the long-breasted, white-haired women who knelt in the river bed beating wrinkled cloths upon stones. Steamers thudding slowly over the sea were caught in the level stare of the sun, and it beat through the yellow awnings upon passengers who dozed or paced the deck, shading their eyes to look for the land, while day after day, compressed in its oily throbbing sides, the ship bore them on monotonously over the waters.", "The sun beat on the crowded pinnacles of southern hills and glared into deep, stony river beds where the water was shrunk beneath the high slung bridge so that washerwomen kneeling on hot stones could scarcely wet their linen; and lean mules went picking their way among the chattering grey stones with panniers slung across their narrow shoulders. At midday the heat of the sun made the hills grey as if shaved and singed in an explosion, while, further north, in cloudier and rainier countries hills smoothed into slabs as with the back of a spade had a light in them as if a warder, deep within, went from chamber to chamber carrying a green lamp. Through atoms of grey-blue air the sun struck at English fields and lit up marshes and pools, a white gull on a stake, the slow sail of shadows over blunt-headed woods and young corn and flowing hayfields. It beat on the orchard wall, and every pit and grain of the brick was silver pointed, purple, fiery as if soft to touch, as if touched it must melt into hot-baked grains of dust. The currants hung against the wall in ripples and cascades of polished red; plums swelled out their leaves, and all the blades of the grass were run together in one fluent green blaze. The trees' shadow was sunk to a dark pool at the root. Light descending in floods dissolved the separate foliation into one green mound.", "The birds sang passionate songs addressed to one ear only and then stopped. Bubbling and chuckling they carried little bits of straw and twig to the dark knots in the higher branches of the trees. Gilt and purpled they perched in the garden where cones of laburnum and purple shook down gold and lilac, for now at midday the garden was all blossom and profusion and even the tunnels under the plants were green and purple and tawny as the sun beat through the red petal, or the broad yellow petal, or was barred by some thickly furred green stalk.", "The sun struck straight upon the house, making the white walls glare between the dark windows. Their panes, woven thickly with green branches, held circles of impenetrable darkness. Sharp-edged wedges of light lay upon the window-sill and showed inside the room plates with blue rings, cups with curved handles, the bulge of a great bowl, the crisscross pattern in the rug, and the formidable corners and lines of cabinets and bookcases. Behind their conglomeration hung a zone of shadow in which might be a further shape to be disencumbered of shadow or still denser depths of darkness.", "The waves broke and spread their waters swiftly over the shore. One after another they massed themselves and fell; the spray tossed itself back with the energy of their fall. The waves were steeped deep-blue save for a pattern of diamond-pointed light on their backs which rippled as the backs of great horses ripple with muscles as they move. The waves fell; withdrew and fell again, like the thud of a great beast stamping."]}, {"n": 6, "label": "光斜了", "en": "The sun no longer stood in", "paras": ["The sun no longer stood in the middle of the sky. Its light slanted, falling obliquely. Here it caught on the edge of a cloud and burnt it into a slice of light, a blazing island on which no foot could rest. Then another cloud was caught in the light and another and another, so that the waves beneath were arrow-struck with fiery feathered darts that shot erratically across the quivering blue.", "The topmost leaves of the tree were crisped in the sun. They rustled stiffly in the random breeze. The birds sat still save that they flicked their heads sharply from side to side. Now they paused in their song as if glutted with sound, as if the fullness of midday had gorged them. The dragon-fly poised motionless over a reed, then shot its blue stitch further through the air. The far hum in the distance seemed made of the broken tremor of fine wings dancing up and down on the horizon. The river water held the reeds now fixed as if glass had hardened round them; and then the glass wavered and the reeds swept low. Pondering, sunken headed, the cattle stood in the fields and cumbrously moved one foot and then another. In the bucket near the house the tap stopped dripping, as if the bucket were full, and then the tap dripped one, two, three separate drops in succession.", "The windows showed erratically spots of burning fire, the elbow of one branch, and then some tranquil space of pure clarity. The blind hung red at the window's edge and within the room daggers of light fell upon chairs and tables making cracks across their lacquer and polish. The green pot bulged enormously, with its white window elongated in its side. Light driving darkness before it spilt itself profusely upon the corners and bosses; and yet heaped up darkness in mounds of unmoulded shape.", "The waves massed themselves, curved their backs and crashed. Up spurted stones and shingle. They swept round the rocks, and the spray, leaping high, spattered the walls of a cave that had been dry before, and left pools inland, where some fish stranded lashed its tail as the wave drew back."]}, {"n": 7, "label": "太阳低了", "en": "The sun had now sunk lower", "paras": ["The sun had now sunk lower in the sky. The islands of cloud had gained in density and drew themselves across the sun so that the rocks went suddenly black, and the trembling sea holly lost its blue and turned silver, and shadows were blown like grey cloths over the sea. The waves no longer visited the further pools or reached the dotted black line which lay irregularly upon the beach. The sand was pearl white, smoothed and shining. Birds swooped and circled high up in the air. Some raced in the furrows of the wind and turned and sliced through them as if they were one body cut into a thousand shreds. Birds fell like a net descending on the tree-tops. Here one bird taking its way alone made wing for the marsh and sat solitary on a white stake, opening its wings and shutting them.", "Some petals had fallen in the garden. They lay shell-shaped on the earth. The dead leaf no longer stood upon its edge, but had been blown, now running, now pausing, against some stalk. Through all the flowers the same wave of light passed in a sudden flaunt and flash as if a fin cut the green glass of a lake. Now and again some level and masterly blast blew the multitudinous leaves up and down and then, as the wind flagged, each blade regained its identity. The flowers, burning their bright discs in the sun, flung aside the sunlight as the wind tossed them, and then some heads too heavy to rise again drooped slightly.", "The afternoon sun warmed the fields, poured blue into the shadows and reddened the corn. A deep varnish was laid like a lacquer over the fields. A cart, a horse, a flock of rooks--whatever moved in it was rolled round in gold. If a cow moved a leg it stirred ripples of red gold, and its horns seemed lined with light. Sprays of flaxen-haired corn lay on the hedges, brushed from the shaggy carts that came up from the meadows short legged and primeval looking. The round-headed clouds never dwindled as they bowled along, but kept every atom of their rotundity. Now, as they passed, they caught a whole village in the fling of their net and, passing, let it fly free again. Far away on the horizon, among the million grains of blue-grey dust, burnt one pane, or stood the single line of one steeple or one tree.", "The red curtains and the white blinds blew in and out, flapping against the edge of the window, and the light which entered by flaps and breadths unequally had in it some brown tinge, and some abandonment as it blew through the blowing curtains in gusts. Here it browned a cabinet, there reddened a chair, here it made the window waver in the side of the green jar.", "All for a moment wavered and bent in uncertainty and ambiguity, as if a great moth sailing through the room had shadowed the immense solidity of chairs and tables with floating wings."]}, {"n": 8, "label": "太阳沉下去", "en": "The sun was sinking. The hard", "paras": ["The sun was sinking. The hard stone of the day was cracked and light poured through its splinters. Red and gold shot through the waves, in rapid running arrows, feathered with darkness. Erratically rays of light flashed and wandered, like signals from sunken islands, or darts shot through laurel groves by shameless, laughing boys. But the waves, as they neared the shore, were robbed of light, and fell in one long concussion, like a wall falling, a wall of grey stone, unpierced by any chink of light.", "A breeze rose; a shiver ran through the leaves; and thus stirred they lost their brown density and became grey or white as the tree shifted its mass, winked and lost its domed uniformity. The hawk poised on the topmost branch flicked its eyelids and rose and sailed and soared far away. The wild plover cried in the marshes, evading, circling, and crying further off in loneliness. The smoke of trains and chimneys was stretched and torn and became part of the fleecy canopy that hung over the sea and the fields.", "Now the corn was cut. Now only a brisk stubble was left of all its flowing and waving. Slowly a great owl launched itself from the elm tree and swung and rose, as if on a line that dipped, to the height of the cedar. On the hills the slow shadows now broadened, now shrank, as they passed over. The pool on the top of the moor looked blank. No furry face looked there, or hoof splashed, or hot muzzle seethed in the water. A bird, perched on an ash-coloured twig, sipped a beak full of cold water. There was no sound of cropping, and no sound of wheels, but only the sudden roar of the wind letting its sails fill and brushing the tops of the grasses. One bone lay rain-pocked and sun-bleached till it shone like a twig that the sea has polished. The tree, that had burnt foxy red in spring and in midsummer bent pliant leaves to the south wind, was now black as iron, and as bare.", "The land was so distant that no shining roof or glittering window could be any longer seen. The tremendous weight of the shadowed earth had engulfed such frail fetters, such snail-shell encumbrances. Now there was only the liquid shadow of the cloud, the buffeting of the rain, a single darting spear of sunshine, or the sudden bruise of the rainstorm. Solitary trees marked distant hills like obelisks.", "The evening sun, whose heat had gone out of it and whose burning spot of intensity had been diffused, made chairs and tables mellower and inlaid them with lozenges of brown and yellow. Lined with shadows their weight seemed more ponderous, as if colour, tilted, had run to one side. Here lay knife, fork and glass, but lengthened, swollen, and made portentous. Rimmed in a gold circle the looking-glass held the scene immobile as if everlasting in its eye.", "Meanwhile the shadows lengthened on the beach; the blackness deepened. The iron black boot became a pool of deep blue. The rocks lost their hardness. The water that stood round the old boat was dark as if mussels had been steeped in it. The foam had turned livid and left here and there a white gleam of pearl on the misty sand."]}, {"n": 9, "label": "太阳落下去了", "en": "Now the sun had sunk. Sky", "paras": ["Now the sun had sunk. Sky and sea were indistinguishable. The waves breaking spread their white fans far out over the shore, sent white shadows into the recesses of sonorous caves and then rolled back sighing over the shingle.", "The tree shook its branches and a scattering of leaves fell to the ground. There they settled with perfect composure on the precise spot where they would await dissolution. Black and grey were shot into the garden from the broken vessel that had once held red light. Dark shadows blackened the tunnels between the stalks. The thrush was silent and the worm sucked itself back into its narrow hole. Now and again a whitened and hollow straw was blown from an old nest and fell into the dark grasses among the rotten apples. The light had faded from the tool-house wall and the adder's skin hung from the nail empty. All the colours in the room had overflown their banks. The precise brush stroke was swollen and lop-sided; cupboards and chairs melted their brown masses into one huge obscurity. The height from floor to ceiling was hung with vast curtains of shaking darkness. The looking-glass was pale as the mouth of a cave shadowed by hanging creepers.", "The substance had gone from the solidity of the hills. Travelling lights drove a plumy wedge among unseen and sunken roads, but no lights opened among the folded wings of the hills, and there was no sound save the cry of a bird seeking some lonelier tree. At the cliff's edge there was an equal murmur of air that had been brushed through forests, of water that had been cooled in a thousand glassy hollows of mid-ocean.", "As if there were waves of darkness in the air, darkness moved on, covering houses, hills, trees, as waves of water wash round the sides of some sunken ship. Darkness washed down streets, eddying round single figures, engulfing them; blotting out couples clasped under the showery darkness of elm trees in full summer foliage. Darkness rolled its waves along grassy rides and over the wrinkled skin of the turf, enveloping the solitary thorn tree and the empty snail shells at its foot. Mounting higher, darkness blew along the bare upland slopes, and met the fretted and abraded pinnacles of the mountain where the snow lodges for ever on the hard rock even when the valleys are full of running streams and yellow vine leaves, and girls, sitting on verandahs, look up at the snow, shading their faces with their fans. Them, too, darkness covered."]}, {"n": 10, "label": "浪拍在岸上", "en": "The waves broke on the shore.", "paras": ["The waves broke on the shore."]}]</script>
+<script>
+(function(){
+  const DATA = JSON.parse(document.getElementById('data').textContent);
+  const STATES = [
+    // sky0 sky1 sea far/near hi sun sunT h sunVis glow col ink paper
+    // 日出前没有光，hi（浪头色）是褶皱的阴影：灰布上一道道深色的粗笔画
+    {sky0:[46,51,64],  sky1:[142,150,163],sea0:[92,100,112],  sea1:[118,126,138],hi:[40,44,54],  sun:[255,240,214],sunT:0.08,h:-0.05,sunVis:0,glow:0.55,col:0,   ink:[216,220,228],paper:[35,38,47]},
+    {sky0:[170,185,198],sky1:[240,217,164],sea0:[76,104,104], sea1:[120,150,140],hi:[228,194,122],sun:[255,210,122],sunT:0.12,h:0.03, sunVis:1,glow:0.95,col:1.0, ink:[43,42,40],  paper:[236,230,216]},
+    {sky0:[156,195,223],sky1:[230,238,242],sea0:[90,130,160], sea1:[150,185,205],hi:[185,211,227],sun:[255,246,216],sunT:0.2, h:0.2,  sunVis:1,glow:0.7, col:0.45,ink:[42,50,56],  paper:[243,242,236]},
+    {sky0:[141,191,226],sky1:[217,232,242],sea0:[40,96,150],  sea1:[110,160,200],hi:[207,231,245],sun:[255,249,230],sunT:0.3, h:0.42, sunVis:1,glow:0.75,col:0.5, ink:[34,42,49],  paper:[246,244,238]},
+    {sky0:[111,169,216],sky1:[205,228,246],sea0:[20,76,128],  sea1:[80,130,180], hi:[223,240,251],sun:[255,255,255],sunT:0.5, h:1.0,  sunVis:1,glow:1.0, col:0.55,ink:[29,36,43],  paper:[248,246,240]},
+    {sky0:[134,174,208],sky1:[227,214,191],sea0:[40,90,130],  sea1:[100,150,180],hi:[232,216,176],sun:[255,240,200],sunT:0.66,h:0.68, sunVis:1,glow:0.85,col:0.55,ink:[43,42,40],  paper:[243,236,224]},
+    {sky0:[142,163,191],sky1:[231,203,167],sea0:[80,96,110],  sea1:[130,140,150],hi:[215,196,162],sun:[255,227,168],sunT:0.78,h:0.38, sunVis:1,glow:0.8, col:0.65,ink:[47,44,40],  paper:[241,232,216]},
+    {sky0:[94,92,122],  sky1:[231,157,99], sea0:[60,70,88],   sea1:[100,92,96],  hi:[217,138,85], sun:[255,159,90], sunT:0.92,h:0.08, sunVis:1,glow:1.0, col:1.0, ink:[232,223,210],paper:[45,43,54]},
+    {sky0:[35,38,47],   sky1:[74,74,92],   sea0:[22,26,38],   sea1:[40,44,60],   hi:[201,199,207],sun:[200,190,200],sunT:1.0, h:-0.04,sunVis:0,glow:0.3, col:0.2, ink:[217,216,222],paper:[26,28,36]},
+    {sky0:[11,13,20],   sky1:[22,24,33],   sea0:[10,12,18],   sea1:[18,20,28],   hi:[58,61,74],   sun:[0,0,0],       sunT:1.0, h:-0.1, sunVis:0,glow:0.08,col:0,   ink:[228,228,234],paper:[14,16,22]}
+  ];
+  // ---- build DOM
+  const host = document.getElementById('passages'), nav = document.getElementById('nav');
+  DATA.forEach((d,i)=>{
+    const s = document.createElement('section');
+    s.className = 'passage' + (i===DATA.length-1 ? ' last' : '');
+    s.id = 'p'+(i+1);
+    const head = document.createElement('div'); head.className='head';
+    head.innerHTML = '<span class="n">'+d.n+'</span><span class="l">'+d.label+'</span>';
+    if(i!==DATA.length-1) s.appendChild(head);
+    d.paras.forEach(t=>{ const p=document.createElement('p'); p.textContent=t; s.appendChild(p); });
+    host.appendChild(s);
+    const a=document.createElement('a'); a.href='#p'+(i+1); a.textContent=String(i+1).padStart(2,'0'); nav.appendChild(a);
+  });
+  const links=[...nav.children], tag=document.getElementById('tag');
+
+  // ---- canvas
+  const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+  let W=0,H=0,DPR=1;
+  function resize(){
+    const r=cv.getBoundingClientRect(); DPR=Math.min(2,window.devicePixelRatio||1);
+    W=r.width; H=r.height; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  resize(); addEventListener('resize',resize);
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const mixc=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
+  const css=c=>'rgb('+c.map(Math.round).join(',')+')';
+  // seeded pseudo-random
+  function rnd(i){ const x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); }
+  const ROWS=64;
+
+  function progress(){
+    // 参照线：视口正中那一行，换算成文档坐标（offsetTop 是文档坐标，以前漏加 scrollY，太阳永远停在日出之前）
+    const refY=scrollY+innerHeight*0.5;
+    const tops=DATA.map((d,i)=>document.getElementById('p'+(i+1)).getBoundingClientRect().top+scrollY);
+    let p=0;
+    for(let i=0;i<tops.length;i++){
+      if(refY>=tops[i]) p=(i<tops.length-1)? i+Math.min(1,(refY-tops[i])/Math.max(1,tops[i+1]-tops[i])) : i;
+    }
+    return Math.max(0,Math.min(DATA.length-1,p));
+  }
+  function stateAt(p){
+    const i=Math.min(DATA.length-2,Math.floor(p)), f=p-i, A=STATES[i], B=STATES[i+1], o={};
+    for(const k in A){ o[k]=Array.isArray(A[k])?mixc(A[k],B[k],f):lerp(A[k],B[k],f); }
+    return o;
+  }
+
+  function drawScene(S,t){
+    const hz=H*0.6;
+    // sky
+    const g=ctx.createLinearGradient(0,0,0,hz); g.addColorStop(0,css(S.sky0)); g.addColorStop(1,css(S.sky1));
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,hz+1);
+    // sun
+    const sx=W*(0.08+S.sunT*0.84);
+    const arc=hz-H*0.1;
+    const sy=hz-S.h*arc;
+    const r=Math.min(W,H)*0.05*(1.25-0.25*Math.min(1,Math.max(0,S.h)));
+    const sunA=S.sunVis;
+    if(sunA>0.01){
+      // glow
+      const gl=ctx.createRadialGradient(sx,sy,0,sx,sy,r*7*S.glow+1);
+      const sc=S.sun.map(Math.round);
+      gl.addColorStop(0,'rgba('+sc.join(',')+','+(0.55*sunA*S.glow)+')');
+      gl.addColorStop(1,'rgba('+sc.join(',')+',0)');
+      ctx.fillStyle=gl; ctx.fillRect(0,0,W,hz+1);
+      ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,hz+1); ctx.clip();
+      ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2); ctx.fillStyle='rgba('+sc.join(',')+','+sunA+')'; ctx.fill();
+      ctx.restore();
+    }
+    // horizon glow (pre-dawn / dusk)
+    if(S.glow>0.02){
+      const gx=W*(0.08+S.sunT*0.84);
+      const gl=ctx.createRadialGradient(gx,hz,0,gx,hz,W*0.5);
+      const sc=S.sun.map(Math.round);
+      gl.addColorStop(0,'rgba('+sc.join(',')+','+(0.35*S.glow*(1-0.5*S.sunVis))+')');
+      gl.addColorStop(1,'rgba('+sc.join(',')+',0)');
+      ctx.fillStyle=gl; ctx.fillRect(0,hz-H*0.08,W,H*0.08+2);
+    }
+    // sea
+    const g2=ctx.createLinearGradient(0,hz,0,H); g2.addColorStop(0,css(S.sea0)); g2.addColorStop(1,css(S.sea1));
+    ctx.fillStyle=g2; ctx.fillRect(0,hz,W,H-hz);
+    const colHalf=Math.max(6,W*0.035);
+    for(let i=0;i<ROWS;i++){
+      const tt=i/(ROWS-1);
+      const y=hz+(H-hz)*Math.pow(tt,1.75);
+      const th=0.8+7*Math.pow(tt,1.25);
+      const speed=(0.15+0.9*tt)*28; // px per second, nearer = faster
+      const period=W+240;
+      const phase=t*speed;
+      const wob=Math.sin(t*0.7+i*0.9)*1.5*tt;
+      const alpha=0.25+0.5*tt;
+      // 每一行的笔画色：从这一行自己的底色往浪头色偏——hi 亮时是亮条，hi 暗时是深条
+      const rowBg=mixc(S.sea0,S.sea1,tt);
+      const barC=mixc(rowBg,S.hi,0.6);
+      // 5 dashes per row
+      for(let k=0;k<5;k++){
+        const seed=i*7+k*13;
+        let x=((rnd(seed)*period + phase + k*(period/5)) % period) - 120;
+        const w=40+rnd(seed+1)*150*(0.4+tt);
+        const env=0.5+0.5*Math.sin(t*0.6+seed*0.5); // bars appear and dissolve
+        ctx.fillStyle='rgba('+barC.map(Math.round).join(',')+','+(alpha*(0.35+0.65*env)).toFixed(3)+')';
+        ctx.fillRect(x,y+wob,w,th);
+        // crest highlight（hi 暗时这条几乎看不见，正好）
+        ctx.fillStyle='rgba('+S.hi.map(Math.round).join(',')+','+(alpha*0.35*env).toFixed(3)+')';
+        ctx.fillRect(x,y+wob,w,Math.max(0.8,th*0.22));
+        // light column under the sun
+        if(S.col>0.02){
+          const cx=x+w/2;
+          if(Math.abs(cx-sx)<colHalf*(0.3+tt)){
+            const fl=0.5+0.5*Math.sin(t*5+seed*2.1);
+            ctx.fillStyle='rgba('+S.sun.map(Math.round).join(',')+','+(S.col*fl*(0.3+0.6*tt)*env).toFixed(3)+')';
+            ctx.fillRect(x+10,y+wob,Math.max(6,w*0.5),th);
+          }
+        }
+      }
+    }
+    // darkness waves (interlude 9): nothing extra; low palette already does it
+  }
+
+  function tick(now){
+    const t=now/1000;
+    const p=progress();
+    const S=stateAt(p);
+    drawScene(S,t);
+    // page colors
+    const rs=document.documentElement.style;
+    rs.setProperty('--ink',css(S.ink)); rs.setProperty('--paper',css(S.paper));
+    // 纸上的金色数字：浅纸时用深金棕，深纸时用亮金，中间按纸的亮度过渡
+    const lum=c=>(c[0]*0.2126+c[1]*0.7152+c[2]*0.0722)/255;
+    const paperL=lum(S.paper), paperK=Math.max(0,Math.min(1,(paperL-0.35)/0.25));
+    rs.setProperty('--accent',css(mixc([240,217,164],[136,94,30],paperK)));
+    // 画布上的导航数字：天空亮时换深色字，天空暗时用白字
+    const skyL=lum(S.sky0), skyK=Math.max(0,Math.min(1,(skyL-0.45)/0.2));
+    rs.setProperty('--nav',css(mixc([255,255,255],[24,36,58],skyK)));
+    // 标签跟着标题走：哪一段的标题刚越过视口正中那一行，就标哪一段（round 会在上一段读到一半时提前换牌，
+    // 标题还在下半屏，牌上却已经是下一段了）
+    const cur=Math.min(DATA.length-1, Math.floor(p+1e-6));
+    // 第十段不是间奏，是全书最后一句，标签得说真话
+    if(tag._i!==cur){ tag._i=cur; tag.textContent=(cur===DATA.length-1?'最后一句':'间奏 '+(cur+1))+' · '+DATA[cur].label; links.forEach((a,i)=>a.classList.toggle('on',i===cur)); }
+    // 读者那边的钟点落在哪一段：夜里是最后一句，五点是日出之前，正午是正午……只是标一下
+    const hr=new Date().getHours()+new Date().getMinutes()/60;
+    const HOUR_STOPS=[[0,9],[5,0],[6.5,1],[8,2],[9.5,3],[11,4],[13,5],[15.5,6],[17,7],[18.5,8],[19.5,9]];
+    let nowIdx=9; for(const [h,i] of HOUR_STOPS){ if(hr>=h) nowIdx=i; }
+    if(nav._now!==nowIdx){ nav._now=nowIdx; links.forEach((a,i)=>a.classList.toggle('now',i===nowIdx)); }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
