@@ -26,7 +26,14 @@
   #scene nav a.on{opacity:1;color:var(--nav,#fff);font-weight:600}
   #scene nav a.on::before{opacity:1;transform:scale(1)}
   /* 「现在」：按读者此刻的钟点，太阳走到的那一段，过了钟点自己往后挪（只是标一下，不替读者翻页） */
-  #scene nav a.now::after{content:"现在";position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:8px;font-size:10px;letter-spacing:.22em;opacity:.6;font-weight:normal}
+  #scene nav a.now::after{content:"现在";position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:8px;font-size:10px;letter-spacing:.22em;white-space:nowrap;opacity:.6;font-weight:normal}
+  /* 「读到」：第二枚书签，停在读者上次读到的那一段；只记在读者自己的浏览器里，不上传 */
+  #scene nav a.read{color:var(--accent);opacity:.92}
+  #scene nav a.read::after{content:"读到";position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:8px;font-size:10px;letter-spacing:.22em;white-space:nowrap;opacity:.75;font-weight:normal}
+  /* 两枚叠在同一段：一个标签写两个字 */
+  #scene nav a.read.now::after{content:"现在 · 读到"}
+  header.hero p.away{font-size:14px;opacity:.8}
+  header.hero p.away a{color:var(--accent);text-decoration:none;border-bottom:1px solid currentColor;opacity:.9}
   header.hero{padding:18vh 0 10vh}
   header.hero .kicker{font-size:12px;letter-spacing:.3em;opacity:.7;margin-bottom:18px}
   header.hero h1{font-weight:normal;font-size:clamp(34px,3.6vw,52px);margin:0 0 10px;line-height:1.2;letter-spacing:.04em}
@@ -67,6 +74,8 @@
   <p>《海浪》里有六个人轮流说话，中间夹着九段不说话的话：写一处海边，太阳从没升起到落下去，浪一直拍着岸。小说最后一句单独成段，也是斜体。</p>
   <p>往下滑，太阳跟着走。浪照第一段里写的画：「一层一层的粗笔画在水面下移动，一道接一道，互相追着，没有停。」</p>
   <p>左上角的数字里有一个标着「现在」：按你这会儿的钟点，太阳该走到的那一段；读着读着过了钟点，它会自己往后挪。</p>
+  <p>还有一枚金色的，停在你上次合上页面时读到的那一段，标着「读到」，只记在你自己的浏览器里。两枚之间夹着的，恰好是你离开的这段时间。只是书里的一天只有日出到日落那么长，离开超过一天，两枚的位置就量不出时间了。</p>
+  <p class="away" id="away" hidden></p>
 </header>
 <div id="passages"></div>
 <section class="afterword">
@@ -112,6 +121,57 @@
     const a=document.createElement('a'); a.href='#p'+(i+1); a.textContent=String(i+1).padStart(2,'0'); nav.appendChild(a);
   });
   const links=[...nav.children], tag=document.getElementById('tag');
+
+  // ---- 第二枚书签「读到」：读者上次读到的那一段，记在读者自己的浏览器里（localStorage），不上传
+  // 「现在」那枚跟钟点走，「读到」这枚跟读者走；两枚之间夹着的，是读者离开的这段时间。
+  // 书里的一天只有日出到日落（五点到十九点半）那么长，离开超过一天两枚就量不出时间了——页面照实说，不硬凑。
+  const KEY='waves-interludes.read', away=document.getElementById('away');
+  let mark=null, entered=false, ready=false, resetting=false;
+  try{
+    const m=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(m && Number.isInteger(m.i) && m.i>=0 && m.i<links.length && Number.isFinite(m.t) && m.t>0 && m.t<=Date.now()+60000) mark={i:m.i,t:m.t};
+  }catch(e){}
+  function clockIdx(){
+    // 读者那边的钟点落在哪一段：夜里是最后一句，五点是日出之前，正午是正午……只是标一下
+    const hr=new Date().getHours()+new Date().getMinutes()/60;
+    const HOUR_STOPS=[[0,9],[5,0],[6.5,1],[8,2],[9.5,3],[11,4],[13,5],[15.5,6],[17,7],[18.5,8],[19.5,9]];
+    let idx=9; for(const [h,i] of HOUR_STOPS){ if(hr>=h) idx=i; }
+    return idx;
+  }
+  function putMark(){ try{ localStorage.setItem(KEY,JSON.stringify(mark)); }catch(e){} }
+  function showMark(){
+    links.forEach((a,i)=>a.classList.toggle('read', !!mark && i===mark.i));
+    if(!away) return;
+    if(!mark){ away.hidden=true; away.textContent=''; return; }
+    const mins=Math.max(0,Math.round((Date.now()-mark.t)/60000));
+    const dur = mins<1 ? null
+      : mins<60 ? mins+' 分钟'
+      : mins<1440 ? Math.floor(mins/60)+' 小时'+(mins%60?' '+(mins%60)+' 分钟':'')
+      : Math.floor(mins/1440)+' 天'+(mins%1440>=60?' '+Math.floor((mins%1440)/60)+' 小时':'');
+    const where = mark.i===DATA.length-1 ? '最后一句' : '第 '+(mark.i+1)+' 段「'+DATA[mark.i].label+'」';
+    const d=clockIdx()-mark.i;
+    const gap = d>0 ? '「现在」比「读到」往后 '+d+' 段。'
+             : d<0 ? '「读到」比「现在」往后 '+(-d)+' 段。'
+             : '两枚书签叠在一起：太阳此刻正照在你读到的那一段上。';
+    const extra = mins>=1440 ? ' 你离开超过了一天，书里的一天装不下这么长，两枚书签量不出它。' : '';
+    away.textContent = (dur ? '你上次读到'+where+'，离开了 '+dur+'。' : '你正读到'+where+'。') + gap + extra + ' ';
+    const reset=document.createElement('a'); reset.href='#'; reset.textContent='从头读';
+    reset.addEventListener('click',e=>{
+      e.preventDefault(); resetting=true; entered=false;
+      try{ localStorage.removeItem(KEY); }catch(e2){}
+      mark=null; showMark(); scrollTo(0,0);
+      setTimeout(()=>{ resetting=false; }, 1000);   // 等滚回顶上的那一段滚完，不把路上的滚动位置当成「读到了」
+    });
+    away.appendChild(reset);
+    away.hidden=false;
+  }
+  // 读者真的动了（滚、点、按键）才算回到书里；一打开页面时浏览器恢复的滚动位置不算，不然刚回来书签就被改写成「刚刚」
+  const wake=()=>{ if(ready && !resetting) entered=true; };
+  for(const ev of ['scroll','wheel','touchmove','keydown','click']) addEventListener(ev,wake,{passive:true});
+  // 合上页面时把「读到」的时间戳改成合上的那一刻，不然坐着读了四十分钟再离开，下次会以为离开了四十分钟
+  addEventListener('pagehide',()=>{ if(mark){ mark.t=Date.now(); putMark(); } });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden && mark){ mark.t=Date.now(); putMark(); } });
+  showMark();
 
   // ---- canvas
   const cv=document.getElementById('c'), ctx=cv.getContext('2d');
@@ -234,13 +294,14 @@
     // 标签跟着标题走：哪一段的标题刚越过视口正中那一行，就标哪一段（round 会在上一段读到一半时提前换牌，
     // 标题还在下半屏，牌上却已经是下一段了）
     const cur=Math.min(DATA.length-1, Math.floor(p+1e-6));
+    // 读者回到书里以后，读到哪一段，「读到」那枚就跟到哪一段
+    if(entered && (!mark || mark.i!==cur)){ mark={i:cur,t:Date.now()}; putMark(); showMark(); }
     // 第十段不是间奏，是全书最后一句，标签得说真话
     if(tag._i!==cur){ tag._i=cur; tag.textContent=(cur===DATA.length-1?'最后一句':'间奏 '+(cur+1))+' · '+DATA[cur].label; links.forEach((a,i)=>a.classList.toggle('on',i===cur)); }
-    // 读者那边的钟点落在哪一段：夜里是最后一句，五点是日出之前，正午是正午……只是标一下
-    const hr=new Date().getHours()+new Date().getMinutes()/60;
-    const HOUR_STOPS=[[0,9],[5,0],[6.5,1],[8,2],[9.5,3],[11,4],[13,5],[15.5,6],[17,7],[18.5,8],[19.5,9]];
-    let nowIdx=9; for(const [h,i] of HOUR_STOPS){ if(hr>=h) nowIdx=i; }
-    if(nav._now!==nowIdx){ nav._now=nowIdx; links.forEach((a,i)=>a.classList.toggle('now',i===nowIdx)); }
+    // 读者那边的钟点落在哪一段，只是标一下；钟点挪了一段，顺手把「两枚之间隔几段」那句话也改准
+    const nowIdx=clockIdx();
+    if(nav._now!==nowIdx){ nav._now=nowIdx; links.forEach((a,i)=>a.classList.toggle('now',i===nowIdx)); if(mark) showMark(); }
+    ready=true;
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
